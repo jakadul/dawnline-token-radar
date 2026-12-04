@@ -1,0 +1,169 @@
+// Dawnline's row model: one file the board (main.ts, through Node) and the page (the browser) both run,
+// so every number on screen is recomputed from the snapshot's own fields and the fitted coefficients
+// data.js carries. impliedValue() prices a row; farmPlan() costs the steps to farm it.
+(function (root) {
+  'use strict';
+  var LN10 = Math.LN10;
+  function clamp(x, lo, hi) { return Math.max(lo, Math.min(hi, x)); }
+  function sig(z) { return 1 / (1 + Math.exp(-z)); }
+
+  // The features both fits read. years falls back to the fit's median age when DefiLlama gives no day.
+  function features(r, M) {
+    var years = r.age === null ? M.medianYears : r.age / 365;
+    var c7 = r.c7 === null ? M.market7d : r.c7;
+    // Carry: one more week of the row's 7-day change beyond the market's, held to +/-25%.
+    var carry = clamp(1 + (c7 - M.market7d) / 100, 0.75, 1.25);
+    return {
+      years: years,
+      ly: Math.log(years + 0.25),
+      lt: Math.log10(r.tvl * carry),
+      lc: Math.log10(Math.max(1, r.chains.length)),
+      g7: clamp(c7, -50, 50) / 100,
+      carry: carry
+    };
+  }
+
+  // Launch value: what a token would be worth at launch if the record stayed as it is, from the curve
+  // fitted on traded peers (log10 market cap on log10 TVL plus every term the held-out tests kept).
+  function launchParts(f, cat, M) {
+    var v = M.value, parts = [['Curve base at $100M TVL', v.b0 + v.size * 8]];
+    parts.push(['Size, log TVL with carry', v.size * (f.lt - 8)]);
+    if (v.years) parts.push(['Years listed, log', v.years * f.ly]);
+    if (v.chains) parts.push(['Chain count, log', v.chains * f.lc]);
+    if (v.growth) parts.push(['7-day growth', v.growth * f.g7]);
+    if (v.cat) parts.push(['Category effect (' + (cat || 'none') + ')', v.cat[cat || '-'] || 0]);
+    return parts;
+  }
+
+  // Share of peers of this profile that record a token, at an age in years.
+  function tokenShare(f, years, cat, M) {
+    var o = M.odds;
+    var z = o.b0 + o.age * Math.log(years + 0.25) + (o.size || 0) * f.lt + (o.growth || 0) * f.g7 + (o.catShare || 0) * (M.catLogit[cat || '-'] || 0);
+    return sig(z);
+  }
+
+  // Launch odds: the chance a protocol with no token after its age records one in the next horizon,
+  // (F(age + h) - F(age)) / (1 - F(age)) on the peers' curve F. Longer with no token moves it.
+  function launchOdds(f, cat, M) {
+    var now = tokenShare(f, f.years, cat, M);
+    var later = tokenShare(f, f.years + M.horizonYears, cat, M);
+    var odds = (later - now) / Math.max(1e-6, 1 - now);
+    return { now: now, later: later, odds: clamp(odds * (M.haircut || 1), 0.02, 0.95) };
+  }
+
+  function impliedValue(r, M) {
+    var f = features(r, M);
+    var parts = launchParts(f, r.category, M);
+    var logV = 0;
+    for (var i = 0; i < parts.length; i++) logV += parts[i][1];
+    var launch = Math.pow(10, logV);
+    var o = launchOdds(f, r.category, M);
+    var odds = o.odds * (r.group === 'offlist' ? M.parentHaircut : 1);
+    var implied = Math.max(1, Math.round(launch * odds));
+    var q = M.value.miss; // held-out residual quantiles, log10
+    return {
+      f: f, parts: parts, launch: launch, share: o.now, shareLater: o.later, odds: odds, implied: implied,
+      p10: launch * Math.pow(10, q.p10) * odds, p25: launch * Math.pow(10, q.p25) * odds,
+      p75: launch * Math.pow(10, q.p75) * odds, p90: launch * Math.pow(10, q.p90) * odds
+    };
+  }
+
+  // ---- Farm plans ------------------------------------------------------------------------------------
+  // Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
+  var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
+    Base: 0.03, Arbitrum: 0.05, 'OP Mainnet': 0.04, Optimism: 0.04, Linea: 0.05, Ink: 0.03, Unichain: 0.03, Scroll: 0.05,
+    Mantle: 0.03, Sonic: 0.02, Hyperliquid: 0.01, 'Hyperliquid L1': 0.01, Sui: 0.01, Aptos: 0.01, TON: 0.03, Bittensor: 0.02,
+    Plasma: 0.01, Katana: 0.03, Monad: 0.02, Berachain: 0.03, Stellar: 0.01, Algorand: 0.01, Near: 0.01, Starknet: 0.05 };
+  function gasOf(chain) { return GAS[chain] === undefined ? 0.15 : GAS[chain]; }
+
+  // Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit.
+  var KIND = {
+    vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)'],
+    synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, "Mint {d} of {n}'s dollar on {c} with USDC at par, then stake it in {n}'s own staking contract", 'Unstake (mind the cooldown), redeem to USDC'],
+    rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, "Mint or buy {d} of {n}'s yield token on {c} with USDC and hold it, not lent out", 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
+    lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply'],
+    cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral'],
+    dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, "Add {d} to {n}'s deepest stable pool on {c} (swap half at 0.05%) and make one swap a week", 'Remove the liquidity, swap back to USDC'],
+    perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin'],
+    restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it'],
+    chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route'],
+    cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, "Deposit {d} as cover capital in {n}'s pool on {c} (you take first loss on the cover it sells)", 'Request withdrawal (cover pools lock for days), then claim'],
+    gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock']
+  };
+  var KIND_OF = {};
+  [['vault', 'Risk Curators|Onchain Capital Allocator|Yield Aggregator|Liquidity Manager|Options Vault|Leveraged Farming|Farm|Indexes'],
+    ['synth', 'Yield|Basis Trading|Stablecoin Wrapper|Dual-Token Stablecoin|CeDeFi'], ['rwa', 'RWA'], ['lend', 'Lending|Uncollateralized Lending|Interest Rate Derivatives'],
+    ['cdp', 'CDP|CDP Manager'], ['dex', 'Dexs'], ['perp', 'Derivatives|Prediction Market|OTC Marketplace'], ['cover', 'Insurance'], ['gov', 'Governance Incentives'],
+    ['restake', 'Restaking|Collateral Markets|Staking Pool|Anchor BTC|Decentralized BTC'], ['chain', 'Chain|Payments|Privacy|Crypto Card Issuer']
+  ].forEach(function (k) { k[1].split('|').forEach(function (c) { KIND_OF[c] = k[0]; }); });
+  function kindOf(cat) {
+    var k = KIND[KIND_OF[cat] || 'vault'];
+    return { label: k[0], apr: k[1], risk: k[2], kyc: k[3], inBps: k[4], outBps: k[5], txIn: k[6], txOut: k[7], enter: k[8], exit: k[9] };
+  }
+  function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
+
+  function money(x) {
+    var a = Math.abs(x), s = x < 0 ? '-$' : '$';
+    if (a >= 1e9) return s + (a / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return s + (a / 1e6).toFixed(1) + 'M';
+    if (a >= 1e5) return s + (a / 1e6).toFixed(2) + 'M';
+    if (a >= 1e3) return s + Math.round(a).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+    return s + a.toFixed(2);
+  }
+
+  // The cheapest chain the protocol counts TVL on: a plan runs where its transactions cost least.
+  function cheapestChain(chains) {
+    var best = chains[0] || 'Ethereum';
+    for (var i = 1; i < chains.length; i++) if (gasOf(chains[i]) < gasOf(best)) best = chains[i];
+    return best;
+  }
+
+  // One plan at one deposit: steps with their cost and time, then the expected drop against the bill.
+  function planAt(r, v, deposit, S) {
+    var kind = kindOf(r.category), chain = cheapestChain(r.chains), gas = gasOf(chain);
+    var hold = S.holdDays, weeks = Math.max(1, Math.round(hold / 7));
+    var age = r.age === null ? 365 : r.age;
+    var counted = Math.min(age + hold, 365); // the drop counts dollar-days over a year at most
+    var share = (deposit * hold) / (r.tvl * counted);
+    var drop = S.dropShare * v.implied * share;
+    var d = money(deposit), steps = [];
+    function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cost, min: min }); }
+    add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
+    if (kind.kyc) add('Day 0', 'Pass ' + r.name + "'s identity checks (1 to 3 days) with the wallet you will hold in", 0, kind.kyc);
+    add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
+    add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
+    add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
+    add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
+    var bill = 0, min = 0;
+    for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }
+    // Capital charge: what the money would earn in T-bills, less what the position earns itself, plus
+    // the strategy's expected loss a year (contract, peg or first-loss risk); never below zero.
+    var rate = Math.max(0, S.tbill * 100 - kind.apr + kind.risk);
+    var capital = deposit * rate / 100 * hold / 365;
+    var net = drop - bill - capital, hours = min / 60, perHour = net / hours;
+    var verdict = perHour >= S.rate ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
+    add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work, against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% of ' + money(v.implied) + ' x your ' + (share * 100).toPrecision(2) + '% of counted dollar-days). Net ' + money(net) + ', ' + money(perHour) + ' an hour: ' + verdict, bill + capital, 0);
+    return { kind: kind.label, chain: chain, deposit: deposit, hold: hold, counted: counted, share: share, drop: drop, bill: bill,
+      capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, steps: steps };
+  }
+
+  // The plan: the smallest deposit on the ladder that clears the hourly rate; else the cap if it nets
+  // anything; else the smallest, which loses least.
+  var LADDER = [1000, 2500, 5000, 10000, 25000];
+  function farmPlan(r, v, S) {
+    if (S.deposit) return planAt(r, v, S.deposit, S);
+    var plans = LADDER.map(function (d) { return planAt(r, v, d, S); });
+    for (var i = 0; i < plans.length; i++) if (plans[i].verdict === 'FARM') return plans[i];
+    var cap = plans[plans.length - 1];
+    return cap.net > 0 ? cap : plans[0];
+  }
+
+  // A step as the board writes it: when, what, cost and time in one line.
+  function stepLine(s) {
+    return s.when + ': ' + s.text + (s.when === 'Budget' ? '' : ' (cost ' + money(s.cost) + ', ' + s.min + ' min)');
+  }
+
+  var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, farmPlan: farmPlan, planAt: planAt,
+    stepLine: stepLine, money: money, cheapestChain: cheapestChain, gasOf: gasOf, KIND_OF: KIND_OF, LADDER: LADDER };
+  if (typeof module === 'object' && module.exports) module.exports = api; else root.Dawn = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

@@ -166,9 +166,9 @@
 			'<span class="count">' + list.length + ' of ' + rows.length + ' rows · ' + money(sum(list, function (x) { return x.v.implied; })) + ' implied</span></div>';
 	}
 	function steps(p) {
-		return '<table class="steps"><tr><th class="l">When</th><th class="l">Step</th><th>Cost</th><th>Time</th></tr>' + p.steps.map(function (s) {
+		return '<table class="steps"><tr><th class="l">When</th><th class="l">Step</th><th>Cost</th><th>Time</th></tr>' + p.steps.map(function (s, i) {
 			var b = s.when === 'Budget';
-			return '<tr' + (b ? ' class="tot"' : '') + '><td class="when">' + s.when + '</td><td>' + esc(s.text) + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td></tr>';
+			return '<tr' + (b ? ' class="tot"' : '') + '><td class="when">' + s.when + '</td><td>' + (b ? '' : '<b>' + (i + 1) + '</b>') + esc(s.text) + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td></tr>';
 		}).join('') + '</table>';
 	}
 	function board() {
@@ -179,11 +179,11 @@
 			return '<tr class="row" data-open="' + esc(r.slug) + '"><td>' + r.rank + '</td><td class="l name"><b>' + esc(r.name) + '</b>' + tag(r) + '<small>' + esc(r.category || 'no category') + ' · ' + esc(r.chains[0] || '') + (r.chains.length > 1 ? ' +' + (r.chains.length - 1) : '') + '</small></td><td>' +
 				money(r.tvl) + '</td><td>' + chg(r.c7) + '</td><td>' + age(r.age) + '</td><td>' + pct(v.odds) + '<span class="odds"><i style="width:' + v.odds * 100 + '%"></i></span></td><td>' + money(v.launch) +
 				'</td><td class="iv">' + rangeBar(v) + '<b>' + money(v.implied) + '</b><small>P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + '</small></td><td class="iv">' + vd(p) + ' ' + money(p.net) + '<small>' + money(p.drop) + ' drop - ' + money(p.bill + p.capital) + ' cost</small></td><td>' +
-				money(p.perHour) + '</td><td class="l plan">' + p.kind + (open ? ' ▴' : ' ▾') + '<small>' + money(p.deposit) + ' · ' + p.hold + ' d · ' + p.steps.length + ' steps · ' + esc(p.chain) + '</small></td></tr>' +
+				money(p.perHour) + '</td><td class="l plan">' + (p.steps.length - 1) + '-step plan, costed' + (open ? ' ▴' : ' ▾') + '<small>' + p.kind + ' on ' + esc(p.chain) + '</small></td></tr>' +
 				(open ? '<tr class="open"><td colspan="11">' + steps(p) + '</td></tr>' : '');
 		}).join('');
 		return '<section class="panel"><h3>The board <span class="fn">impliedValue()</span> <span class="fn">farmPlan()</span> · click a row for its plan, its name for the detail view</h3>' + controls(list) + portfolio(list) +
-			'<table class="board"><tr>' + th('rank', '#') + th('name', 'Protocol').replace('<th', '<th class="l"') + th('tvl', 'TVL') + th('c7', '7d') + th('age', 'No token for') + th('odds', 'Launch odds') + th('launch', 'If launched') +
+			'<table class="board"><tr>' + th('rank', '#') + th('name', 'Protocol').replace('<th', '<th class="l"') + th('tvl', 'TVL') + th('c7', '7d') + th('age', 'No token for') + th('odds', 'Launch odds ×') + th('launch', 'Launch value =') +
 			th('implied', 'Implied value · P25-P75') + th('net', 'Verdict · net') + th('hour', 'Net / hour') + '<th class="l">Farm plan</th></tr>' + body + '</table></section>';
 	}
 	// Farm portfolio: with a budget, take the FARM rows best per hour first until the money runs out.

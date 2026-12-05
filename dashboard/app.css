@@ -70,6 +70,7 @@ input[type=range]{width:110px;accent-color:var(--amber);padding:0}
 .steps td{white-space:normal;text-align:left;font-size:12px;padding:5px 8px}
 .steps .n{text-align:right;white-space:nowrap}
 .when{color:var(--amber);white-space:nowrap;font-weight:600}
+.steps b{display:inline-block;width:18px;margin-right:8px;border-radius:9px;background:var(--amber);color:var(--bg);text-align:center;font-size:11px;line-height:18px}
 .tot td,.open>td{background:var(--p2);font-weight:600}
 .open>td{font-weight:400;padding:4px 16px 12px}
 .head{display:flex;align-items:center;gap:18px}

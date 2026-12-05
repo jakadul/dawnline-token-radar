@@ -136,9 +136,9 @@
 		return s + '</svg>';
 	}
 	function method() {
-		var v = M.value;
+		var v = M.value, o = M.odds, t = function (x) { return (x < 0 ? ' - ' : ' + ') + Math.abs(x).toFixed(2); };
 		return '<section class="panel formula"><b>impliedValue()</b> = launch value x launch odds. Launch value: the curve fitted on ' + D.comps.length + ' traded peers, log10 cap = ' + v.b0.toFixed(2) + ' + ' + v.size.toFixed(3) + ' log10(TVL x carry)' + (v.years ? (v.years < 0 ? ' - ' : ' + ') + Math.abs(v.years).toFixed(3) + ' ln(years + 0.25)' : '') +
-			'. Launch odds: F(age) is the share of peers of that profile that record a token, a logistic fit on ln(years), size, 7-day growth and category share; odds = (F(age + 2) - F(age)) / (1 - F(age)). No protocol is named in the code. <b>farmPlan()</b>: steps costed on the cheapest chain it counts TVL on; expected drop = drop share x implied value x your share of counted dollar-days.</section>';
+			'. Launch odds: F(age), the share of ' + D.ev.peers + ' peers like it that record a token, = 1 / (1 + e^-z), z = ' + o.b0.toFixed(2) + t(o.age) + ' ln(years + 0.25)' + t(o.size) + ' log10(TVL x carry)' + t(o.growth) + ' x (7d % / 100)' + t(o.catShare) + ' x category logit; odds = (F(age + 2) - F(age)) / (1 - F(age)). No protocol is named in the code. <b>farmPlan()</b>: steps costed on the cheapest chain it counts TVL on; expected drop = drop share x implied value x your share of counted dollar-days.</section>';
 	}
 
 	// The board: filters, sort, and a row that opens its plan.

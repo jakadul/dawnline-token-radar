@@ -74,7 +74,7 @@
 
 	function top() {
 		var tabs = [['board', 'No token yet'], ['trades', 'Token on record'], ['aside', 'Set aside']].map(function (t, i) { return t.concat(fsum(i)); });
-		return '<header class="top"><div class="brand"><div class="sun"></div><div><b>Dawnline</b><small>pre-token launch radar · each value from the protocol\'s own record</small></div></div><nav class="tabs">' +
+		return '<header class="top"><div class="brand"><div class="sun"></div><div><b>Dawnline</b><small>pre-token radar · implied value = launch value × launch odds within ' + M.horizonYears + ' years, fitted on this snapshot</small></div></div><nav class="tabs">' +
 			tabs.map(function (t) { return '<button data-go="' + t[0] + '" class="' + (st.view === t[0] || (t[0] === 'board' && st.view === 'p') ? 'on' : '') + '">' + t[1] + '<b>' + t[2] + '</b></button>'; }).join('') +
 			'<em>= ' + V.ledger + '</em></nav><div class="stamp">DefiLlama snapshot <b>' + D.meta.as_of + '</b> · ' + D.meta.protocols + ' protocols<br>fitted and recomputed in this browser · no network</div></header>';
 	}
@@ -88,12 +88,12 @@
 		var e = D.ev, h = e.honesty, kept = function (l) { return l.filter(function (x) { return x.kept === 'kept'; }); };
 		var lv = kept(e.value).pop(), lo = kept(e.odds).pop(), farm = rows.filter(function (x) { return x.p.verdict === 'FARM'; }).length;
 		return '<section class="kpis">' + [
-			['#ffb547', 'Value model, blind miss', 'x' + lv.loo.toFixed(2) + ' · x' + lv.wf.toFixed(2), 'median miss left out · on the ' + e.wfTest + ' latest-listed tokens priced by the older ones; flat multiple x' + e.value[0].loo.toFixed(2) + ' · x' + e.value[0].wf.toFixed(2)],
-			['#ff7a59', 'Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'of real caps inside P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
-			['#7aa7ff', 'Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers, ' + e.tokens + ' record a token; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
-			['#b18cff', 'Terms kept by both tests', kept(e.value).length + ' of ' + e.value.length + ' · ' + kept(e.odds).length + ' of ' + e.odds.length, 'value · odds; a term stays only if both blind misses fall by 1% or more'],
-			['#4fd6be', 'Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk at a ' + pct(st.drop) + ' drop share, ' + st.hold + ' days held'],
-			['#f2618f', 'Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, V.watch + ' + ' + count(['early']) + ' under the $50M floor + ' + count(['offlist']) + ' off the list = ' + rows.length + ' ranked']
+			['#f2618f', '1 · Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, V.watch + ' + ' + count(['early']) + ' under the $50M floor + ' + count(['offlist']) + ' off the list = ' + rows.length + ' ranked'],
+			['#ffb547', '2 · Value miss, unseen tokens', 'x' + lv.loo.toFixed(2) + ' · x' + lv.wf.toFixed(2), 'median miss, each token priced by a fit that left it out · on the ' + e.wfTest + ' latest-listed tokens priced by the older ones; flat multiple x' + e.value[0].loo.toFixed(2) + ' · x' + e.value[0].wf.toFixed(2)],
+			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'of real caps inside P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
+			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers, ' + e.tokens + ' record a token; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
+			['#b18cff', '2 · Terms kept by both tests', kept(e.value).length + ' of ' + e.value.length + ' · ' + kept(e.odds).length + ' of ' + e.odds.length, 'value · odds; a term stays only if both blind misses fall by 1% or more'],
+			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk at a ' + pct(st.drop) + ' drop share, ' + st.hold + ' days held']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
 	}
 	// The ten groups in three families: ranked (no token on record), token on record, set aside.
@@ -137,7 +137,7 @@
 	}
 	function method() {
 		var v = M.value, o = M.odds, t = function (x) { return (x < 0 ? ' - ' : ' + ') + Math.abs(x).toFixed(2); };
-		return '<section class="panel formula"><b>impliedValue()</b> = launch value x launch odds. Launch value: the curve fitted on ' + D.comps.length + ' traded peers, log10 cap = ' + v.b0.toFixed(2) + ' + ' + v.size.toFixed(3) + ' log10(TVL x carry)' + (v.years ? (v.years < 0 ? ' - ' : ' + ') + Math.abs(v.years).toFixed(3) + ' ln(years + 0.25)' : '') +
+		return '<section class="panel formula"><p class="sig"><b>impliedValue()</b> = launch value <i>(TVL, 7-day growth)</i> × <b>launchOdds()</b> <i>(no-token age, TVL, 7-day growth, category)</i>, both fitted on this snapshot; no name is hand-picked</p>Launch value: the curve fitted on ' + D.comps.length + ' traded peers, log10 cap = ' + v.b0.toFixed(2) + ' + ' + v.size.toFixed(3) + ' log10(TVL x carry)' + (v.years ? (v.years < 0 ? ' - ' : ' + ') + Math.abs(v.years).toFixed(3) + ' ln(years + 0.25)' : '') +
 			'. Launch odds: F(age), the share of ' + D.ev.peers + ' peers like it that record a token, = 1 / (1 + e^-z), z = ' + o.b0.toFixed(2) + t(o.age) + ' ln(years + 0.25)' + t(o.size) + ' log10(TVL x carry)' + t(o.growth) + ' x (7d % / 100)' + t(o.catShare) + ' x category logit; odds = (F(age + 2) - F(age)) / (1 - F(age)). No protocol is named in the code. <b>farmPlan()</b>: steps costed on the cheapest chain it counts TVL on; expected drop = drop share x implied value x your share of counted dollar-days.</section>';
 	}
 
@@ -259,7 +259,7 @@
 
 	function render() {
 		compute();
-		app.innerHTML = top() + (st.view === 'p' ? detail() : st.view === 'trades' || st.view === 'aside' ? ledgerView(st.view === 'trades') + ledger() : kpis() + ledger() + evidence() + method() + board());
+		app.innerHTML = top() + (st.view === 'p' ? detail() : st.view === 'trades' || st.view === 'aside' ? ledgerView(st.view === 'trades') + ledger() : kpis() + method() + ledger() + evidence() + board());
 	}
 	app.addEventListener('click', function (e) {
 		var t = e.target.closest('[data-go],[data-p],[data-set],[data-sort],[data-open],[data-act]'), d = t && t.dataset;

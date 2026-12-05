@@ -99,7 +99,9 @@
 	function inside(x, lo, hi) { return x.filter(function (v) { return v >= lo && v <= hi; }).length / Math.max(1, x.length); }
 
 	function fitValue(rows, M) {
-		var comps = rows.filter(function (r) { return r.group === 'comp'; }), cats = [];
+		// A cap under 1% or over 100x of TVL prices something else (a dead token, a parent business): screened out.
+		var priced = rows.filter(function (r) { return r.group === 'comp'; }), cats = [];
+		var comps = priced.filter(function (r) { return r.mcap >= r.tvl / 100 && r.mcap <= r.tvl * 100; });
 		comps.forEach(function (r) { if (cats.indexOf(r.category || '-') < 0) cats.push(r.category || '-'); });
 		cats.sort();
 		var w = walk(comps);
@@ -133,7 +135,7 @@
 		}
 		var sd = function (x) { var m = mean(x); return Math.sqrt(mean(x.map(function (y) { return (y - m) * (y - m); }))); };
 		return { value: v, ladder: ladder, honesty: honesty, boot: { size: round(sd(slopes), 4), level: round(sd(levels), 4) },
-			comps: comps, blind: comps.map(function (r, i) { return Math.round(Math.pow(10, Math.log10(r.mcap) - res[i])); }), n: comps.length, wfTest: w.test.length };
+			comps: comps, blind: comps.map(function (r, i) { return Math.round(Math.pow(10, Math.log10(r.mcap) - res[i])); }), n: comps.length, screened: priced.length - comps.length, wfTest: w.test.length };
 	}
 
 	// ---- Token odds ------------------------------------------------------------------------------------

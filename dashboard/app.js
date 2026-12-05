@@ -37,7 +37,7 @@
 				.sort(function (a, b) { return a[1] - b[1]; }).slice(0, 5).map(function (x) { return x[0]; });
 			return r;
 		}).sort(function (a, b) { return a.rank - b.rank; });
-		D.ev = { value: F.V.ladder, odds: F.O.ladder, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base };
+		D.ev = { value: F.V.ladder, odds: F.O.ladder, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, screened: F.V.screened, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base };
 		D.ledger = Object.keys(GROUPS).map(function (g) {
 			var mine = all.filter(function (r) { return r.group === g; }).sort(function (a, b) { return b.tvl - a.tvl; });
 			return { key: g, label: GROUPS[g], n: mine.length, top: mine.slice(0, 4).map(function (r) { return r.name; }) };
@@ -102,7 +102,7 @@
 	function ledger() {
 		return '<section class="panel"><h3>Protocol accounting <span class="fn">groupOf()</span> · all ' + V.ledger + ' snapshot protocols, each in exactly one group</h3><div class="ledger">' +
 			D.ledger.map(function (g) { return '<i title="' + g.label + '" style="width:' + g.n / V.ledger * 100 + '%;background:' + COLORS[g.key] + '"></i>'; }).join('') + '</div><div class="legend">' +
-			['No token yet, ranked', 'Token on record', 'Set aside'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b></span>'; }).join(' + ') + '</p>'; }).join('') +
+			['No token yet, ranked', 'Token on record', 'Set aside'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b>' + (i ? ' <small>' + esc(g.top[0] || '') + '</small>' : '') + '</span>'; }).join(' + ') + '</p>'; }).join('') +
 			'<p><b>All ' + V.ledger + '</b> = ' + [0, 1, 2].map(fsum).join(' + ') + '</p></div><div class="checks">' + [
 				[REFIT.same, 'both models refitted here = main.ts\'s coefficients (' + REFIT.ms + ' ms)'],
 				[V.same === V.n, 'this table = board.json: ' + V.same + ' of ' + V.n + ' rows recomputed'],
@@ -116,7 +116,7 @@
 		var lad = function (l, a, k, f) { return mini(['Term, added in order', a, 'Walk-fwd', ''], l.map(function (x) { return tr([x.term, f(x[k]), f(x.wf), '<span class="' + (x.kept === 'kept' ? 'kept' : x.kept === 'baseline' ? 'base' : 'drop') + '">' + x.kept + '</span>'], x.kept === 'kept' ? 'k' : ''); })); };
 		var hrow = function (l, k) { return tr([l, pct(h[k].loo), pct(h[k].wf)]); };
 		return '<section class="panel"><h3>Out-of-sample evidence <span class="fn">fitValue()</span> <span class="fn">fitOdds()</span></h3><div class="ev">' +
-			'<div><h4>Launch value: typical miss, ' + e.comps + ' traded tokens</h4>' + lad(e.value, 'Left out', 'loo', x2) + '</div>' +
+			'<div><h4>Launch value: typical miss, ' + e.comps + ' traded tokens (' + e.screened + ' screened out: cap under 1% or over 100x TVL)</h4>' + lad(e.value, 'Left out', 'loo', x2) + '</div>' +
 			'<div><h4>Token odds: Brier score, ' + e.peers + ' peers</h4>' + lad(e.odds, 'Ten-fold', 'cv', b3) + '<p>Odds are the peers\' record (' + pct(e.base) + ' record a token), not a forecast that a token will launch.</p></div>' +
 			'<div><h4>Is the printed range honest?</h4>' + mini(['Share of real caps', 'Left out', 'Walk-fwd'], [hrow('within x3 of the model', 'within3'), hrow('inside P25-P75, stated 50%', 'in50'), hrow('inside P10-P90, stated 80%', 'in80')]) +
 			'<p>Bootstrap s.e., 200 refits: size slope ' + M.value.size.toFixed(2) + ' ± ' + e.boot.size.toFixed(2) + ', level at $100M ±' + e.boot.level.toFixed(2) + ' log10; years listed ' + (M.value.years || 0).toFixed(2) + ' per log-year.</p></div>' +
@@ -187,16 +187,18 @@
 			th('implied', 'Implied value · P25-P75') + th('net', 'Verdict · net') + th('hour', 'Net / hour') + '<th class="l">Farm plan</th></tr>' + body + '</table></section>';
 	}
 	// Farm portfolio: with a budget, take the FARM rows best per hour first until the money runs out.
+	function m2(x) { return '$' + x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 	function portfolio(list) {
 		if (st.verdict !== 'FARM') return '';
 		var left = st.budget, pick = [];
 		list.slice().sort(function (a, b) { return b.p.perHour - a.p.perHour; }).forEach(function (x) { if (x.p.deposit <= left) { pick.push(x); left -= x.p.deposit; } });
 		return '<div class="panel port"><div><h3>Farm portfolio · budget ' + select('budget', 'budget', [10000, 25000, 50000, 100000, 250000]) + '</h3><b>' + money(sum(pick, function (x) { return x.p.net; })) + ' net</b><span class="note">' + pick.length + ' farms, ' + money(st.budget - left) + ' deployed, ' +
-			sum(pick, function (x) { return x.p.hours; }).toFixed(1) + ' h of work over ' + st.hold + ' days; expected drops ' + money(sum(pick, function (x) { return x.p.drop; })) + ' against ' + money(sum(pick, function (x) { return x.p.bill + x.p.capital; })) + ' of cost.</span></div>' +
+			sum(pick, function (x) { return x.p.hours; }).toFixed(1) + ' h of work over ' + st.hold + ' days; expected drops ' + m2(sum(pick, function (x) { return x.p.drop; })) + ' - ' + m2(sum(pick, function (x) { return x.p.bill + x.p.capital; })) + ' cost = ' + m2(sum(pick, function (x) { return x.p.net; })) + ' net.</span></div>' +
 			mini(['Farm, best net per hour first', 'Deposit', 'Chain', 'Drop', 'Cost', 'Net', 'Per hour'], pick.slice(0, 8).map(function (x) { var p = x.p; return tr([esc(x.r.name) + ' · ' + p.kind, money(p.deposit), esc(p.chain), money(p.drop), money(p.bill + p.capital), '<span class="kept">' + money(p.net) + '</span>', money(p.perHour)]); })) + '</div>';
 	}
 
 	// Detail: the value built term by term, the odds, the blind peers, the plan and what moves it.
+	function p1(x) { return (x * 100).toFixed(1) + '%'; }
 	function detail() {
 		var i = rows.findIndex(function (x) { return x.r.slug === st.slug; });
 		if (i < 0) return '<section class="panel">No protocol ' + esc(st.slug) + ' on the board.</section>';
@@ -210,12 +212,12 @@
 			'<div class="big"><span class="note">Implied value</span><b>' + money(v.implied) + '</b><span class="note">' + rangeBar(v) + 'P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + ' · P10-P90 ' + money(v.p10) + ' - ' + money(v.p90) + '</span></div>' +
 			'<div class="big"><span class="note">Farm verdict</span>' + vd(p) + ' <b>' + money(p.perHour) + '/h</b><span class="note">net ' + money(p.net) + ' on ' + money(p.deposit) + ' over ' + p.hold + ' days</span></div></section>' +
 			'<div class="cols"><div><section class="panel"><h3>Value build-up <span class="fn">impliedValue()</span></h3>' + mini(['TVL today ' + money(r.tvl) + ', 7d ' + chg(r.c7), 'log10', 'factor'], [
-				tr(['Carry: one more week of its 7-day change beyond the market\'s ' + M.market7d.toFixed(1) + '%, held to ±25%', '', 'x' + v.f.carry.toFixed(3)])].concat(
+				tr(['Carry: one more week of its 7-day change beyond the market\'s ' + M.market7d.toFixed(1) + '%, held to ±25%', '', 'TVL x' + v.f.carry.toFixed(3)])].concat(
 				v.parts.map(function (pt, k) { return tr([esc(pt[0]), (pt[1] >= 0 ? '+' : '') + pt[1].toFixed(3), k ? 'x' + Math.pow(10, pt[1]).toFixed(3) : money(Math.pow(10, pt[1]))]); }), [
 				tr(['Launch value, if a token launched today', '', money(v.launch)], 'k'),
-				tr(['Peers of its age, size, growth and category recording a token', '', pct(v.share) + ' → ' + pct(v.shareLater) + ' at +' + M.horizonYears + ' yr']),
-				tr(['Launch odds within ' + M.horizonYears + ' years, given no token for ' + age(r.age) + (r.group === 'offlist' ? ', x' + M.parentHaircut + ' as DefiLlama records a parent' : ''), '', pct(v.odds)]),
-				tr(['Implied value = launch value x odds', '', '<b style="color:#ffb547">' + money(v.implied) + '</b>'], 'k')])) + '</section>' +
+				tr(['Peers of its age, size, growth and category recording a token', '', p1(v.share) + ' → ' + p1(v.shareLater) + ' at +' + M.horizonYears + ' yr']),
+				tr(['Launch odds within ' + M.horizonYears + ' years, given no token for ' + age(r.age) + (r.group === 'offlist' ? ', x' + M.parentHaircut + ' as DefiLlama records a parent' : ''), '', p1(v.odds)]),
+				tr(['Implied value = ' + money(v.launch) + ' x ' + p1(v.odds) + '; board.json: $' + v.implied.toLocaleString('en'), '', '<b style="color:#ffb547">' + money(v.implied) + '</b>'], 'k')])) + '</section>' +
 			'<section class="panel"><h3>Nearest traded peers, priced blind</h3>' + mini(['Token trades', 'TVL', 'Market cap', 'Model, left out', 'Miss'], r.near.map(function (k) {
 				var c = D.comps[k]; return tr([esc(c.name) + ' <span class="base">' + esc(c.symbol) + '</span>', money(c.tvl), money(c.mcap), money(c.pred), 'x' + (Math.max(c.mcap, c.pred) / Math.min(c.mcap, c.pred)).toFixed(2) + (c.mcap > c.pred ? ' low' : ' high')]);
 			})) + '</section><section class="panel"><h3>Launch odds by age <span class="fn">launchOdds()</span></h3>' + oddsCurve(r) + '</section>' +

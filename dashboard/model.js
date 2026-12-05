@@ -135,6 +135,7 @@
 		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
 		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
 		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
+		add('Token day', 'If a token is announced: check eligibility on ' + r.name + "'s own site, claim to this wallet in one transaction, then sell or hold by your plan that day", gas, 15);
 		add('Each step', 'Log date, transaction hash, amount and dollar value in a sheet: a claim may ask the wallet to prove its history, and a drop is income in many places on the day it lands', 0, 10);
 		var bill = 0, min = 0;
 		for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }

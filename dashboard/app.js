@@ -59,7 +59,6 @@
 
 	function compute() { rows = D.rows.map(function (r) { var v = Dm.impliedValue(r, M); return { r: r, v: v, p: Dm.farmPlan(r, v, S()) }; }); }
 
-	// Routing: the hash holds the view and every filter, so each screen has an address.
 	function readHash() {
 		var q = location.hash.slice(1).split('?'), path = q[0].split('/');
 		st = Object.assign({}, DEF, { view: path[0] || 'board', slug: decodeURIComponent(path[1] || '') });
@@ -96,7 +95,6 @@
 			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk at a ' + pct(st.drop) + ' drop share, ' + st.hold + ' days held']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
 	}
-	// The ten groups in three families: ranked (no token on record), token on record, set aside.
 	function fam(i) { return D.ledger.slice([0, 3, 6][i], [3, 6, 10][i]); }
 	function fsum(i) { return fam(i).reduce(function (t, g) { return t + g.n; }, 0); }
 	function ledger() {
@@ -122,7 +120,6 @@
 			'<p>Bootstrap s.e., 200 refits: size slope ' + M.value.size.toFixed(2) + ' ± ' + e.boot.size.toFixed(2) + ', level at $100M ±' + e.boot.level.toFixed(2) + ' log10; years listed ' + (M.value.years || 0).toFixed(2) + ' per log-year.</p></div>' +
 			'<div><h4>Cap on TVL: traded (teal), board (amber)</h4>' + scatter(330, 170) + '</div></div></section>';
 	}
-	// Log TVL against log value: teal traded peers and the fitted curve, amber launch values, rose this row.
 	function scatter(w, h, hi) {
 		var X = function (t) { return 28 + (Math.log10(t) - 6.7) / 3.5 * (w - 34); }, Y = function (v) { return h - 16 - (Math.log10(Math.max(v, 1e5)) - 5) / 5.5 * (h - 22); };
 		var s = '<svg width="' + w + '" height="' + h + '">', dot = function (x, y, r, c) { return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="' + c + '" opacity=".75"/>'; };

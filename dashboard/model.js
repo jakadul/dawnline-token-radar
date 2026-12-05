@@ -68,7 +68,6 @@
 		};
 	}
 
-	// ---- Farm plans
 	// Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
 	var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
 		Base: 0.03, Arbitrum: 0.05, 'OP Mainnet': 0.04, Optimism: 0.04, Linea: 0.05, Ink: 0.03, Unichain: 0.03, Scroll: 0.05,
@@ -130,7 +129,9 @@
 		function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cost, min: min }); }
 		add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
 		add('Day 0', 'Open ' + r.name + ' from its DefiLlama listing, match the contract address against its docs, read what the strategy holds, and never sign an approval from a link sent in a DM', 0, 10);
+		add('Day 0', 'Read ' + r.name + "'s audits, withdrawal delay and what backs the position; stop here if there is no audit or exits can be paused", 0, 10);
 		if (kind.kyc) add('Day 0', 'Pass ' + r.name + "'s identity checks (1 to 3 days) with the wallet you will hold in", 0, kind.kyc);
+		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10);
 		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
 		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
 		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
@@ -161,7 +162,6 @@
 		return cap.net > 0 ? cap : plans[0];
 	}
 
-	// A step as the board writes it: when, what, cost and time in one line.
 	function stepLine(s) {
 		return s.when + ': ' + s.text + (s.when === 'Budget' ? '' : ' (cost ' + money(s.cost) + ', ' + s.min + ' min)');
 	}

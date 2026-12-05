@@ -129,11 +129,13 @@
     var d = money(deposit), steps = [];
     function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cost, min: min }); }
     add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
+    add('Day 0', 'Open ' + r.name + ' from its DefiLlama listing, match the contract address against its docs, read what the strategy holds, and never sign an approval from a link sent in a DM', 0, 10);
     if (kind.kyc) add('Day 0', 'Pass ' + r.name + "'s identity checks (1 to 3 days) with the wallet you will hold in", 0, kind.kyc);
     add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
     add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
     add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
     add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
+    add('Each step', 'Log date, transaction hash, amount and dollar value in a sheet: a claim may ask the wallet to prove its history, and a drop is income in many places on the day it lands', 0, 10);
     var bill = 0, min = 0;
     for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }
     // Capital charge: what the money would earn in T-bills, less what the position earns itself, plus
@@ -142,7 +144,7 @@
     var capital = deposit * rate / 100 * hold / 365;
     var net = drop - bill - capital, hours = min / 60, perHour = net / hours;
     var verdict = perHour >= S.rate ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-    add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work, against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% of ' + money(v.implied) + ' x your ' + (share * 100).toPrecision(2) + '% of counted dollar-days). Net ' + money(net) + ', ' + money(perHour) + ' an hour: ' + verdict, bill + capital, 0);
+    add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work, against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% of ' + money(v.implied) + ' x your ' + (share * 100).toPrecision(2) + '% of counted dollar-days). Net ' + money(net) + ', ' + money(perHour) + ' an hour: ' + verdict + '. Breaks even at a ' + (100 * (bill + capital) / (v.implied * share)).toPrecision(2) + '% drop share', bill + capital, 0);
     return { kind: kind.label, chain: chain, deposit: deposit, hold: hold, counted: counted, share: share, drop: drop, bill: bill,
       capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, steps: steps };
   }

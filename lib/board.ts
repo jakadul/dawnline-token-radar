@@ -57,6 +57,11 @@ export function buildRadar(s: Snapshot) {
   const data = {
     meta: { as_of: s.as_of, source: s.source, floor: s.floor_usd, protocols: rows.length, watchlist: s.watchlist, settings: SETTINGS },
     M,
+    labels: {
+      watch: 'Ranked · watchlist', early: 'Ranked · early, under the floor', offlist: 'Ranked · over the floor, off the list',
+      comp: 'Token trades · priced comparable', product: 'Token trades · product of a priced token', nocap: 'Token recorded · no market cap',
+      bridge: 'Set aside · bridge', staked: 'Set aside · liquid / restaked form', exchange: 'Set aside · exchange', versioned: 'Set aside · versioned or wrapped name',
+    },
     // Every protocol's snapshot fields, in snapshot order: slug, name, category, chains, tvl, 7d, age, listed, mcap, symbol.
     all: rows.map((r) => [r.slug, r.name, r.category, r.chains, r.tvl, r.c7, r.age, r.listed, r.mcap, r.symbol]),
     board: board.map((b) => [b.slug, b.rank, b.implied_value_usd]),

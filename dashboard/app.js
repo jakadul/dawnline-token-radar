@@ -3,9 +3,7 @@
 (function () {
   'use strict';
   var D = window.DAWN, M = D.M, Dm = window.Dawn, Fit = window.DawnFit, app = document.getElementById('app'), money = Dm.money;
-  var GROUPS = { watch: 'Ranked · watchlist', early: 'Ranked · early, under the floor', offlist: 'Ranked · over the floor, off the list',
-    comp: 'Token trades · priced comparable', product: 'Token trades · product of a priced token', nocap: 'Token recorded · no market cap',
-    bridge: 'Set aside · bridge', staked: 'Set aside · liquid / restaked form', exchange: 'Set aside · exchange', versioned: 'Set aside · versioned or wrapped name' };
+  var GROUPS = D.labels; // ledger group labels, written by main.ts
   var COLORS = { watch: '#ffb547', early: '#7aa7ff', offlist: '#b18cff', comp: '#4fd6be', product: '#2f8f80', nocap: '#3a4466', bridge: '#6b4f8f', staked: '#8f4f6b', exchange: '#a3563f', versioned: '#4a5170' };
   var LANE = { watch: 'Watchlist', early: 'Early', offlist: 'Off-list' };
   var DEF = { view: 'board', slug: '', lane: 'all', verdict: 'all', q: '', cat: '', chain: '', sort: 'rank', dir: 1, deposit: 0, drop: 0.1, hold: 84, open: '', budget: 100000 };

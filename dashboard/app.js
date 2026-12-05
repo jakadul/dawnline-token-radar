@@ -156,10 +156,10 @@
 	function chips(key, opts) { return '<span class="chips">' + opts.map(function (o) { return '<button data-set="' + key + '" data-val="' + o[0] + '" class="' + (st[key] === o[0] ? 'on' : '') + '">' + o[1] + '</button>'; }).join('') + '</span>'; }
 	function select(key, label, opts) { return '<select data-set="' + key + '"><option value="">' + label + '</option>' + opts.map(function (o) { return '<option value="' + esc(o) + '"' + (String(st[key]) === String(o) ? ' selected' : '') + '>' + (typeof o === 'number' ? money(o) : esc(o)) + '</option>'; }).join('') + '</select>'; }
 	function controls(list) {
-		var cats = {}, chains = {}, n = function (v) { return rows.filter(function (x) { return x.p.verdict === v; }).length; };
+		var cats = {}, chains = {}, n = function (k, v) { var o = st[k]; st[k] = v; var c = filtered().length; st[k] = o; return c; };
 		rows.forEach(function (x) { cats[x.r.category] = 1; x.r.chains.forEach(function (c) { chains[c] = 1; }); });
-		return '<div class="bar">' + chips('lane', [['all', 'All ' + rows.length], ['watch', 'Watchlist ' + count(['watch'])], ['early', 'Early, under $50M ' + count(['early'])], ['offlist', 'Off-list ' + count(['offlist'])]]) +
-			chips('verdict', [['all', 'Any verdict'], ['FARM', 'Farm ' + n('FARM')], ['MARGINAL', 'Marginal ' + n('MARGINAL')], ['SKIP', 'Skip ' + n('SKIP')]]) +
+		return '<div class="bar">' + chips('lane', [['all', 'All ' + n('lane', 'all')], ['watch', 'Watchlist ' + n('lane', 'watch')], ['early', 'Early, under $50M ' + n('lane', 'early')], ['offlist', 'Off-list ' + n('lane', 'offlist')]]) +
+			chips('verdict', [['all', 'Any verdict'], ['FARM', 'Farm ' + n('verdict', 'FARM')], ['MARGINAL', 'Marginal ' + n('verdict', 'MARGINAL')], ['SKIP', 'Skip ' + n('verdict', 'SKIP')]]) +
 			'<input type="search" data-set="q" placeholder="Search name, category, chain" value="' + esc(st.q) + '">' + select('cat', 'All categories', Object.keys(cats).sort()) + select('chain', 'All chains', Object.keys(chains).sort()) +
 			'</div><div class="bar"><label>Deposit ' + select('deposit', 'plan picks', Dm.LADDER) + '</label><label>Drop share <input type="range" data-set="drop" min="0.02" max="0.3" step="0.01" value="' + st.drop + '"><b>' + pct(st.drop) + '</b></label>' +
 			'<label>Hold <input type="range" data-set="hold" min="14" max="182" step="7" value="' + st.hold + '"><b>' + st.hold + ' days</b></label><button data-act="reset">Reset</button>' +

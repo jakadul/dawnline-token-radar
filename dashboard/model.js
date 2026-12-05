@@ -152,7 +152,7 @@
 
 	// The plan: the smallest deposit on the ladder that clears the hourly rate; else the cap if it nets
 	// anything; else the smallest, which loses least.
-	var LADDER = [1000, 2500, 5000, 10000, 25000];
+	var LADDER = [1000, 2500, 5000, 10000, 25000, 50000, 100000];
 	function farmPlan(r, v, S) {
 		if (S.deposit) return planAt(r, v, S.deposit, S);
 		var plans = LADDER.map(function (d) { return planAt(r, v, d, S); });

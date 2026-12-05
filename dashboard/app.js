@@ -199,25 +199,31 @@
 
 	// Detail: the value built term by term, the odds, the blind peers, the plan and what moves it.
 	function p1(x) { return (x * 100).toFixed(1) + '%'; }
+	function sg(x, d) { return (x < 0 ? ' - ' : ' + ') + Math.abs(x).toFixed(d); }
+	function fx(l, v, n, c) { return '<div class="fx ' + (c || '') + '"><b>' + l + '</b><span>' + v + '</span><small>' + n + '</small></div>'; }
 	function detail() {
 		var i = rows.findIndex(function (x) { return x.r.slug === st.slug; });
 		if (i < 0) return '<section class="panel">No protocol ' + esc(st.slug) + ' on the board.</section>';
 		var x = rows[i], r = x.r, v = x.v, p = x.p, prev = rows[i - 1], next = rows[i + 1];
-		var mates = rows.filter(function (y) { return y.r.category === r.category; });
+		var f = v.f, o = M.odds, H = M.horizonYears, c7 = r.c7 === null ? M.market7d : r.c7;
+		var zt = [[o.b0, 'base'], [o.age * f.ly, 'age'], [(o.size || 0) * f.lt, 'size'], [(o.growth || 0) * f.g7, '7-day'], [(o.catShare || 0) * (M.catLogit[r.category || '-'] || 0), 'category']];
 		var net = function (o) { var q = Dm.planAt(r, v, o.d || p.deposit, S(o)); return '<td class="' + (q.net > 0 ? 'hp' : 'hn') + '">' + money(q.net) + '</td>'; };
 		var whatIf = [['as recorded', {}], ['TVL 30% lower', { tvl: r.tvl * 0.7 }], ['7-day change 0%', { c7: 0 }], ['7-day change +20%', { c7: 20 }], ['six more months, still no token', { age: (r.age === null ? Math.round(M.medianYears * 365) : r.age) + 182 }]];
 		var nav = function (y, l) { return y ? '<button data-p="' + esc(y.r.slug) + '">' + l.replace('#', '#' + y.r.rank) + '</button>' : ''; };
 		return '<div class="bar"><button data-go="board">← Board, filters kept</button>' + nav(prev, '‹ #') + nav(next, '# ›') + '</div>' +
-			'<section class="panel head"><div class="rank">#' + r.rank + '<span class="note">of ' + rows.length + '</span></div><div><h2>' + esc(r.name) + tag(r) + '</h2><span class="note">' + esc(r.category || 'no category') + ' · ' + r.chains.length + ' chain' + (r.chains.length > 1 ? 's: ' : ': ') + esc(r.chains.slice(0, 6).join(', ')) + ' · listed ' + age(r.age) + ' ago, records no token</span></div>' +
+			'<section class="panel head"><div class="rank">#' + r.rank + '<span class="note">of ' + rows.length + '</span></div><div><h2>' + esc(r.name) + tag(r) + '</h2><span class="note">' + esc(r.category || 'no category') + ' · ' + r.chains.length + ' chain' + (r.chains.length > 1 ? 's: ' : ': ') + esc(r.chains.slice(0, 6).join(', ')) + '</span><div class="stats">' + [['TVL', money(r.tvl)], ['7-day change', chg(r.c7)], ['No token for', age(r.age)], ['Listed', r.listed || '-']].map(function (q) { return '<span><small>' + q[0] + '</small>' + q[1] + '</span>'; }).join('') + '</div></div>' +
 			'<div class="big"><span class="note">Implied value</span><b>' + money(v.implied) + '</b><span class="note">' + rangeBar(v) + 'P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + ' · P10-P90 ' + money(v.p10) + ' - ' + money(v.p90) + '</span></div>' +
 			'<div class="big"><span class="note">Farm verdict</span>' + vd(p) + ' <b>' + money(p.perHour) + '/h</b><span class="note">net ' + money(p.net) + ' on ' + money(p.deposit) + ' over ' + p.hold + ' days</span></div></section>' +
-			'<div class="cols"><div><section class="panel"><h3>Value build-up <span class="fn">impliedValue()</span></h3>' + mini(['TVL today ' + money(r.tvl) + ', 7d ' + chg(r.c7), 'log10', 'factor'], [
-				tr(['Carry: one more week of its 7-day change beyond the market\'s ' + M.market7d.toFixed(1) + '%, held to ±25%', '', 'TVL x' + v.f.carry.toFixed(3)])].concat(
-				v.parts.map(function (pt, k) { return tr([esc(pt[0]), (pt[1] >= 0 ? '+' : '') + pt[1].toFixed(3), k ? 'x' + Math.pow(10, pt[1]).toFixed(3) : money(Math.pow(10, pt[1]))]); }), [
-				tr(['Launch value, if a token launched today', '', money(v.launch)], 'k'),
-				tr(['Peers of its age, size, growth and category recording a token', '', p1(v.share) + ' → ' + p1(v.shareLater) + ' at +' + M.horizonYears + ' yr']),
-				tr(['Launch odds within ' + M.horizonYears + ' years, given no token for ' + age(r.age) + (r.group === 'offlist' ? ', x' + M.parentHaircut + ' as DefiLlama records a parent' : ''), '', p1(v.odds)]),
-				tr(['Implied value = ' + money(v.launch) + ' x ' + p1(v.odds) + '; board.json: $' + v.implied.toLocaleString('en'), '', '<b style="color:#ffb547">' + money(v.implied) + '</b>'], 'k')])) + '</section>' +
+			'<div class="cols"><div><section class="panel"><h3>How the figure is made <span class="fn">impliedValue()</span></h3>' +
+				fx('TVL', money(r.tvl), 'DefiLlama, ' + D.meta.as_of + '; 7-day change ' + (r.c7 === null ? 'n/a' : sg(r.c7, 1).replace(' ', '').replace(' ', '') + '%') + ', the market ' + M.market7d.toFixed(1) + '%') +
+				fx('× 7-day growth, one week on', 'x' + f.carry.toFixed(3), '1 + (' + c7.toFixed(2) + sg(-M.market7d, 2) + ') / 100: its 7-day change net of the market, held within ±25%') +
+				v.parts.map(function (pt, k) { var m = Math.pow(10, pt[1]); return !k ? fx('Curve base at $100M TVL', money(m), '10^(' + M.value.b0.toFixed(2) + ' + ' + M.value.size.toFixed(3) + ' x 8): the line fitted on ' + D.comps.length + ' traded tokens, log10 cap on log10 TVL') :
+					fx('× ' + (k > 1 ? esc(pt[0]) : 'size'), 'x' + m.toFixed(3), k > 1 ? 'log10' + sg(pt[1], 3) : '(' + money(r.tvl * f.carry) + ' / $100M)^' + M.value.size.toFixed(3) + ', TVL with growth against $100M'); }).join('') +
+				fx('= Launch value, if a token launched today', money(v.launch), v.parts.map(function (pt, k) { return k ? 'x' + Math.pow(10, pt[1]).toFixed(3) : money(Math.pow(10, pt[1])); }).join(' ') + ', all from its own record', 'k') +
+				fx('Token share of peers like it, now', p1(v.share), '1 / (1 + e^-z), z = ' + zt.map(function (q, k) { return (k ? sg(q[0], 2) : q[0].toFixed(2)) + ' ' + q[1]; }).join('') + ' = ' + zt.reduce(function (a, q) { return a + q[0]; }, 0).toFixed(2) + '; fitted on ' + D.ev.peers + ' peers') +
+				fx('The same, ' + H + ' years on', p1(v.shareLater), 'its record ' + H + ' years older, still with no token') +
+				fx('× Launch odds within ' + H + ' years', p1(v.odds), '(' + p1(v.shareLater) + ' - ' + p1(v.share) + ') / (100% - ' + p1(v.share) + '): a token in ' + H + ' years, given none for ' + age(r.age) + (r.group === 'offlist' ? '; x' + M.parentHaircut + ' as DefiLlama records a parent' : '')) +
+				fx('= Implied value', money(v.implied), money(v.launch) + ' x ' + p1(v.odds) + ' = $' + v.implied.toLocaleString('en') + ', as board.json holds it; rank ' + r.rank + ' of ' + rows.length, 'k') + '</section>' +
 			'<section class="panel"><h3>Nearest traded peers, priced blind</h3>' + mini(['Token trades', 'TVL', 'Market cap', 'Model, left out', 'Miss'], r.near.map(function (k) {
 				var c = D.comps[k]; return tr([esc(c.name) + ' <span class="base">' + esc(c.symbol) + '</span>', money(c.tvl), money(c.mcap), money(c.pred), 'x' + (Math.max(c.mcap, c.pred) / Math.min(c.mcap, c.pred)).toFixed(2) + (c.mcap > c.pred ? ' low' : ' high')]);
 			})) + '</section><section class="panel"><h3>Launch odds by age <span class="fn">launchOdds()</span></h3>' + oddsCurve(r) + '</section>' +
@@ -227,7 +233,7 @@
 			'<section class="panel"><h3>Net by weeks held, ' + money(p.deposit) + '</h3><table class="mini heat"><tr><th>4 wk</th><th>8 wk</th><th>13 wk</th><th>26 wk</th></tr><tr>' + [4, 8, 13, 26].map(function (w) { return net({ holdDays: w * 7 }); }).join('') + '</tr></table></section></div>' +
 			'<section class="panel"><h3>What moves the value, on a changed record</h3>' + mini(['If', 'Launch value', 'Odds', 'Implied', 'vs now'], whatIf.map(function (w) { var y = Dm.impliedValue(Object.assign({}, r, w[1]), M); return tr([w[0], money(y.launch), pct(y.odds), money(y.implied), 'x' + (y.implied / v.implied).toFixed(2)]); })) +
 			'<p class="note">Deposit: the smallest on the ladder that clears $25/h, else the largest if it nets anything, else the smallest. FARM clears $25/h, MARGINAL nets above zero, SKIP loses money.</p></section>' +
-			'<section class="panel"><h3>' + esc(r.category || 'Same category') + ' on the board: ' + mates.length + '</h3>' + mini(['#', 'Protocol', 'Implied, as in board.json', 'Net / hour', 'Verdict'], mates.slice(0, 8).map(function (y) { return tr([y.r.rank, esc(y.r.name), '$' + y.v.implied.toLocaleString('en'), money(y.p.perHour), vd(y.p)], y === x ? 'k' : ''); })) + '</section></div></div>';
+			'</div></div>';
 	}
 	// F(age) for this row's size, growth and category, and the odds within the horizon it implies.
 	function oddsCurve(r) {

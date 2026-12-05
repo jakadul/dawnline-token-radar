@@ -4,7 +4,7 @@
 	'use strict';
 	var Dm = typeof module === 'object' && module.exports ? require('./model.js') : root.Dawn;
 
-	// ---- The ledger ------------------------------------------------------------------------------------
+	// ---- The ledger
 	var BRIDGE = ['Bridge', 'Canonical Bridge'], STAKED = ['Liquid Staking', 'Liquid Restaking', 'Restaked BTC'];
 	var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/, WRAPPED = /\b(wrapped|staked|staking)\b/i;
 	var EXCHANGE = /^(Binance|Coinbase|Bybit|Kraken|Bitget|OKX|Bitfinex|Gemini)\b/;
@@ -22,7 +22,7 @@
 		return setAside(p) || (p.tvl >= floor ? 'offlist' : 'early');
 	}
 
-	// ---- Numerics --------------------------------------------------------------------------------------
+	// ---- Numerics
 	function mean(x) { var s = 0; for (var i = 0; i < x.length; i++) s += x[i]; return x.length ? s / x.length : 0; }
 	function quantile(x, q) {
 		if (!x.length) return 0;
@@ -73,7 +73,7 @@
 		return { train: rows.filter(function (r) { return !inTest[r.slug]; }), test: test };
 	}
 
-	// ---- Launch value ----------------------------------------------------------------------------------
+	// ---- Launch value
 	var TERMS = ['years', 'chains', 'growth', 'cat'], CAT_PEN = 6;
 	var LABEL = { years: '+ years listed, log', chains: '+ chain count, log', growth: '+ 7-day growth', cat: '+ category effect, ridge ' + CAT_PEN };
 	function design(r, M, terms, cats) {
@@ -138,7 +138,7 @@
 			comps: comps, blind: comps.map(function (r, i) { return Math.round(Math.pow(10, Math.log10(r.mcap) - res[i])); }), n: comps.length, screened: priced.length - comps.length, wfTest: w.test.length };
 	}
 
-	// ---- Token odds ------------------------------------------------------------------------------------
+	// ---- Token odds
 	var OTERMS = ['size', 'growth', 'catShare'];
 	var OLABEL = { size: '+ size, log TVL', growth: '+ 7-day growth', catShare: '+ category token share, shrunk' };
 	function has(r) { return r.symbol !== null ? 1 : 0; }

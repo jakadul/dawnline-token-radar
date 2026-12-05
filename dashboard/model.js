@@ -68,7 +68,7 @@
 		};
 	}
 
-	// ---- Farm plans ------------------------------------------------------------------------------------
+	// ---- Farm plans
 	// Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
 	var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
 		Base: 0.03, Arbitrum: 0.05, 'OP Mainnet': 0.04, Optimism: 0.04, Linea: 0.05, Ink: 0.03, Unichain: 0.03, Scroll: 0.05,

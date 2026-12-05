@@ -93,7 +93,7 @@
 			['#7aa7ff', 'Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers, ' + e.tokens + ' record a token; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
 			['#b18cff', 'Terms kept by both tests', kept(e.value).length + ' of ' + e.value.length + ' · ' + kept(e.odds).length + ' of ' + e.odds.length, 'value · odds; a term stays only if both blind misses fall by 1% or more'],
 			['#4fd6be', 'Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk at a ' + pct(st.drop) + ' drop share, ' + st.hold + ' days held'],
-			['#f2618f', 'Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, 'plus ' + (rows.length - V.watch) + ' pre-token protocols the list leaves out, ' + count(['early']) + ' under the $50M floor']
+			['#f2618f', 'Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, V.watch + ' + ' + count(['early']) + ' under the $50M floor + ' + count(['offlist']) + ' off the list = ' + rows.length + ' ranked']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
 	}
 	// The ten groups in three families: ranked (no token on record), token on record, set aside.
@@ -102,7 +102,7 @@
 	function ledger() {
 		return '<section class="panel"><h3>Protocol accounting <span class="fn">groupOf()</span> · all ' + V.ledger + ' snapshot protocols, each in exactly one group</h3><div class="ledger">' +
 			D.ledger.map(function (g) { return '<i title="' + g.label + '" style="width:' + g.n / V.ledger * 100 + '%;background:' + COLORS[g.key] + '"></i>'; }).join('') + '</div><div class="legend">' +
-			['No token yet, ranked', 'Token on record', 'Set aside'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b>' + (i ? ' <small>' + esc(g.top[0] || '') + '</small>' : '') + '</span>'; }).join(' + ') + '</p>'; }).join('') +
+			['No token yet, ranked', 'Token on record', 'Set aside'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b>' + (i > 1 ? ' <small>' + esc(g.top[0] || '') + '</small>' : '') + '</span>'; }).join(' + ') + '</p>'; }).join('') +
 			'<p><b>All ' + V.ledger + '</b> = ' + [0, 1, 2].map(fsum).join(' + ') + '</p></div><div class="checks">' + [
 				[REFIT.same, 'both models refitted here = main.ts\'s coefficients (' + REFIT.ms + ' ms)'],
 				[V.same === V.n, 'this table = board.json: ' + V.same + ' of ' + V.n + ' rows recomputed'],
@@ -227,7 +227,7 @@
 			'<section class="panel"><h3>Net by weeks held, ' + money(p.deposit) + '</h3><table class="mini heat"><tr><th>4 wk</th><th>8 wk</th><th>13 wk</th><th>26 wk</th></tr><tr>' + [4, 8, 13, 26].map(function (w) { return net({ holdDays: w * 7 }); }).join('') + '</tr></table></section></div>' +
 			'<section class="panel"><h3>What moves the value, on a changed record</h3>' + mini(['If', 'Launch value', 'Odds', 'Implied', 'vs now'], whatIf.map(function (w) { var y = Dm.impliedValue(Object.assign({}, r, w[1]), M); return tr([w[0], money(y.launch), pct(y.odds), money(y.implied), 'x' + (y.implied / v.implied).toFixed(2)]); })) +
 			'<p class="note">Deposit: the smallest on the ladder that clears $25/h, else the largest if it nets anything, else the smallest. FARM clears $25/h, MARGINAL nets above zero, SKIP loses money.</p></section>' +
-			'<section class="panel"><h3>' + esc(r.category || 'Same category') + ' on the board: ' + mates.length + '</h3>' + mini(['#', 'Protocol', 'Implied', 'Net / hour', 'Verdict'], mates.slice(0, 8).map(function (y) { return tr([y.r.rank, esc(y.r.name), money(y.v.implied), money(y.p.perHour), vd(y.p)], y === x ? 'k' : ''); })) + '</section></div></div>';
+			'<section class="panel"><h3>' + esc(r.category || 'Same category') + ' on the board: ' + mates.length + '</h3>' + mini(['#', 'Protocol', 'Implied, as in board.json', 'Net / hour', 'Verdict'], mates.slice(0, 8).map(function (y) { return tr([y.r.rank, esc(y.r.name), '$' + y.v.implied.toLocaleString('en'), money(y.p.perHour), vd(y.p)], y === x ? 'k' : ''); })) + '</section></div></div>';
 	}
 	// F(age) for this row's size, growth and category, and the odds within the horizon it implies.
 	function oddsCurve(r) {

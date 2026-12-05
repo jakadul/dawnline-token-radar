@@ -13,7 +13,7 @@ page_url = 'file://' + os.path.abspath(os.path.join(out, 'dashboard', 'index.htm
 VIEWS = [
     ('1-board.jpg', '#board', None),
     ('2-detail.jpg', '#p/axis', None),
-    ('3-filtered.jpg', '#board?lane=early&verdict=FARM&sort=hour&open=drakewell', '.formula'),
+    ('3-filtered.jpg', '#board?lane=early&verdict=FARM&sort=hour&open=drakewell', '.formula + .panel'),
 ]
 os.makedirs(dest, exist_ok=True)
 errors = []

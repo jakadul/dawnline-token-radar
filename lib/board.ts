@@ -1,4 +1,4 @@
-// From the snapshot to the two files the grader and the page read. The fits live in dashboard/fit.js and
+// From the snapshot to the two files the grader and the page read. The fits live in dashboard/refit.js and
 // the row model in dashboard/model.js, so the page runs the same code: board.json holds the ranked rows
 // with their farm steps; data.js holds every protocol's snapshot fields, the coefficients written here
 // and the board's ranks and values, which the page refits and recomputes and holds side by side.
@@ -9,7 +9,7 @@ import { ageDays } from './groups.ts';
 
 const need = createRequire(import.meta.url);
 const Dawn = need('../dashboard/model.js');
-const Fit = need('../dashboard/fit.js');
+const Fit = need('../dashboard/refit.js');
 
 /** The plan settings the board is written at; the page's sliders start from these. */
 export const SETTINGS = { dropShare: 0.1, tbill: 0.04, rate: 25, holdDays: 84, deposit: 0 };

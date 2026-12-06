@@ -1,7 +1,7 @@
 // Dawnline, a pre-token launch radar (Node 22, standard library only).
 //
 // Reads the sealed snapshot (/input/snapshot.json, or --input <file|dir>), fits the value and odds
-// models on it (dashboard/fit.js), prices and plans every pre-token row with dashboard/model.js (the same file
+// models on it (dashboard/refit.js), prices and plans every pre-token row with dashboard/model.js (the same file
 // the page runs), and writes /output/board.json, /output/data.js, dashboard/ and screenshots/, then
 // /output/dossier.json with the vendored make.fun library. MAKEFUN_OUTPUT_DIR stands in for /output:
 //   mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts --input ../input/snapshot.json

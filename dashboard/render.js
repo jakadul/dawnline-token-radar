@@ -1,4 +1,4 @@
-// Dawnline's page. refit() fits both models again from data.js's snapshot fields with fit.js, compute()
+// Dawnline's page. refit() fits both models again from data.js's snapshot fields with refit.js, compute()
 // prices and plans each row with model.js, verify() holds the result against board.json's numbers.
 (function () {
 	'use strict';
@@ -96,7 +96,7 @@
 		return '<section class="kpis">' + [
 			['#f2618f', '1 · Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, '+ ' + count(['early']) + ' early, under $50M + ' + count(['offlist']) + ' off-list = ' + rows.length + ' ranked'],
 			['#ffb547', '2 · Blind value miss', 'x' + lv.loo.toFixed(2) + ' · x' + lv.wf.toFixed(2), 'left out · walk-forward on the ' + e.wfTest + ' latest; a flat multiple misses x' + e.value[0].loo.toFixed(2) + ' · x' + e.value[0].wf.toFixed(2)],
-			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'real caps in P25-P75 · P10-P90, stated 50% · 80%'],
+			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'real caps in P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
 			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward, ' + e.peers + ' peers; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
 			['#b18cff', '2 · Terms kept, blind tests', kept(e.value).length + ' of ' + real(e.value) + ' · ' + kept(e.odds).length + ' of ' + real(e.odds), 'value · odds, each cutting blind misses 1%+; a placebo fails both'],
 			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk; ' + pct(st.drop) + ' drop share, ' + st.hold + ' days']
@@ -168,8 +168,9 @@
 	}
 	function steps(p) {
 		return '<table class="steps"><tr><th class="l">When</th><th class="l">Step</th><th>Cost</th><th>Time</th></tr>' + p.steps.map(function (s, i) {
-			var b = s.when === 'Budget';
-			return '<tr' + (b ? ' class="tot"' : '') + '><td class="when">' + s.when + '</td><td>' + (b ? '' : '<b>' + (i + 1) + '</b>') + esc(s.text) + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td></tr>';
+			var b = s.when === 'Budget', k = s.text.slice(24).search(/[,;:.] /), t = b ? 0 : k < 0 ? s.text.length : k + 24; // a narrow screen shows the step's head only
+			return '<tr' + (b ? ' class="tot"' : '') + '><td class="when">' + s.when + '</td><td>' + (b ? '' : '<b>' + (i + 1) + '</b>') + '<span class="sh">' + esc(s.text.slice(0, t)) + '</span><span class="sx">' + esc(s.text.slice(t)) + '</span>' +
+				(b ? '<span class="nar">Drop ' + m2(p.drop) + ' - cost ' + m2(p.bill + p.capital) + ' = net ' + m2(p.net) + ' over ' + p.hours.toFixed(1) + ' h: ' + m2(p.perHour) + ' an hour, ' + p.verdict + '</span>' : '') + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td></tr>';
 		}).join('') + '</table>';
 	}
 	function board() {
@@ -186,9 +187,16 @@
 				'<td class="l plan">' + (p.steps.length - 1) + ' steps · ' + p.hours.toFixed(1) + ' h · ' + money(p.deposit) + (open ? ' ▴' : ' ▾') + '<small>' + p.kind + ' on ' + esc(p.chain) + '</small></td></tr>' +
 				(open ? '<tr class="open"><td colspan="11">' + steps(p) + '</td></tr>' : '');
 		}).join('');
-		return '<section class="panel"><h3>The board <span class="fn">impliedValue()</span> <span class="fn">farmPlan()</span> · click a row for its plan, its name for the detail view</h3>' + controls(list) + (st.verdict === 'FARM' ? portfolio(list) : '<p class="note lead">Value ranks the launch, net per hour ranks the farm: ' + top + ' of the 10 most valuable lose money at every deposit to $100K, as a $100K share of their drop is worth less than the capital charge and fees.</p>') +
-			'<table class="board"><tr>' + th('rank', '#') + th('name', 'Protocol').replace('<th', '<th class="l"') + th('implied', 'Implied value · P25-P75') + th('launch', '= Launch<br>value') + th('odds', '× Launch<br>odds') +
+		return '<section class="panel"><h3>The board <span class="fn">impliedValue()</span> <span class="fn">farmPlan()</span><span class="wide"> · click a row for its plan, its name for the detail view</span></h3>' + (st.verdict === 'FARM' ? '' : best(top)) + controls(list) + (st.verdict === 'FARM' ? portfolio(list) : '') +
+			'<table class="board"><tr>' + th('rank', '#') + th('name', 'Protocol').replace('<th', '<th class="l"') + th('implied', 'Implied value<span class="wide"> · P25-P75</span>') + th('launch', '= Launch<br>value') + th('odds', '× Launch<br>odds') +
 			th('tvl', 'TVL') + th('c7', '7d') + th('age', 'No token<br>for') + th('net', 'Verdict · net') + th('hour', 'Net /<br>hour') + '<th class="l">Farm plan</th></tr>' + body + '</table></section>';
+	}
+	// Best plans: the five FARM rows that pay most per hour, and why the value leaders mostly do not.
+	function best(top) {
+		var f = rows.filter(function (x) { return x.p.verdict === 'FARM'; }).sort(function (a, b) { return b.p.perHour - a.p.perHour; }).slice(0, 5);
+		return '<div class="best"><span class="lead">Best plans now<small>net per hour, FARM</small></span>' + f.map(function (x) {
+			return '<button data-p="' + esc(x.r.slug) + '"><b>' + esc(x.r.name) + '<em>rank ' + x.r.rank + '</em></b><i>' + money(x.p.perHour) + '/h</i><small>' + money(x.p.deposit) + ' · ' + x.p.kind.toLowerCase() + ' on ' + esc(x.p.chain) + '</small></button>';
+		}).join('') + '<p class="note">Value ranks the launch, net per hour ranks the farm: ' + top + ' of the 10 most valuable lose money at every deposit to $100K, as a $100K share of their drop is worth less than the capital charge and fees.</p></div>';
 	}
 	// csv(): the rows on screen, filtered and sorted, as a file.
 	function csv() {
@@ -233,17 +241,17 @@
 		var nav = function (y, l) { return y ? '<button data-p="' + esc(y.r.slug) + '">' + l.replace('#', '#' + y.r.rank) + '</button>' : ''; };
 		return '<div class="bar"><button data-go="board">← Board, filters kept</button>' + nav(prev, '‹ #') + nav(next, '# ›') + '</div>' +
 			'<section class="panel head"><div class="rank">#' + r.rank + '<small>of ' + rows.length + '</small><em>refits ' + r.spread + '</em></div><div><h2>' + esc(r.name) + tag(r) + '</h2><span class="note">' + esc(r.category || 'no category') + ' · ' + r.chains.length + ' chain' + (r.chains.length > 1 ? 's: ' : ': ') + esc(r.chains.slice(0, 6).join(', ')) + '</span><div class="stats">' + [['TVL', money(r.tvl)], ['7-day change', chg(r.c7)], ['No token for', age(r.age)], ['Listed', r.listed || '-']].map(function (q) { return '<span><small>' + q[0] + '</small>' + q[1] + '</span>'; }).join('') + '</div></div>' +
-			'<div class="big"><span class="note">Implied value</span><b>' + money(v.implied) + '</b><span class="note">' + rangeBar(v) + 'P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + ' · P10-P90 ' + money(v.p10) + ' - ' + money(v.p90) + '</span></div>' +
+			'<div class="big"><span class="note">Implied value</span><b>' + money(v.implied) + '</b><span class="note">' + rangeBar(v) + 'P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + '<span class="wide"> · P10-P90 ' + money(v.p10) + ' - ' + money(v.p90) + '</span></span></div>' +
 			'<div class="big"><span class="note">Farm verdict</span>' + vd(p) + ' <b>' + money(p.perHour) + '/h</b><span class="note">net ' + money(p.net) + ' on ' + money(p.deposit) + ' over ' + p.hold + ' days</span></div></section>' +
 			'<div class="cols"><div><section class="panel"><h3>How the figure is made <span class="fn">impliedValue()</span></h3>' +
 				fx('TVL', money(r.tvl), 'DefiLlama, ' + D.meta.as_of + '; 7-day change ' + (r.c7 === null ? 'n/a' : sg(r.c7, 2).replace(/ /g, '') + '%') + ', the market ' + M.market7d.toFixed(2) + '%') +
 				fx('× TVL a week on', 'x' + f.carry.toFixed(3), '1 + (' + c7.toFixed(2) + sg(-M.market7d, 2) + ') / 100: one more week of its 7-day change net of the market, held within ±25%') +
-				v.parts.map(function (pt, k) { var m = Math.pow(10, pt[1]); return !k ? fx('Curve base at $100M TVL', money(m), '10^(' + n5(mv.b0) + ' + ' + n5(mv.size) + ' x 8) = 10^' + n5(pt[1]) + ': the Huber line on ' + D.comps.length + ' traded tokens, log10 cap on log10 TVL') :
+				v.parts.map(function (pt, k) { var m = Math.pow(10, pt[1]); return !k ? fx('Curve base at $100M TVL', money(m), '10^(' + n5(mv.b0) + ' + ' + n5(mv.size) + ' x 8) = 10^' + n5(pt[1]) + ': the Huber line on ' + D.comps.length + ' traded tokens, log10 cap on log10 TVL', 'ln') :
 					fx('× ' + (k > 1 ? esc(pt[0]) : 'size'), 'x' + m.toFixed(3), k > 1 ? why(pt) : '(' + money(r.tvl * f.carry) + ' / $100M)^' + n5(mv.size) + ' = ' + lg(pt[1]) + ': TVL a week on, against $100M'); }).join('') +
 				fx('= Launch value, if a token launched today', money(v.launch), v.parts.map(function (pt, k) { return k ? 'x' + Math.pow(10, pt[1]).toFixed(3) : money(Math.pow(10, pt[1])); }).join(' ') + ', all from its own record', 'k') +
 				fx('Token share of peers like it, now', p1(v.share), '1 / (1 + e^-z), z = ' + zt.map(function (q, k) { return (k ? sg(q[0], 3) : q[0].toFixed(5)) + ' ' + q[1] + (k ? ' (' + n5(q[2]) + ' x ' + q[3] + ')' : ''); }).join('') + ' = ' + z.toFixed(3) + '; fitted on ' + D.ev.peers + ' peers') +
 				fx('The same, ' + H + ' years on', p1(v.shareLater), 'z' + sg(zl - z, 3) + ' = ' + zl.toFixed(3) + ': the age term at ' + n5(o.age) + ' x ln(' + (f.years + H).toFixed(3) + ' + 0.25), still with no token') +
-				fx('× Launch odds within ' + H + ' years', p1(v.odds), '(' + p1(v.shareLater) + ' - ' + p1(v.share) + ') / (100% - ' + p1(v.share) + '): a token in ' + H + ' years, given none for ' + age(r.age) + (r.group === 'offlist' ? '; x' + M.parentHaircut + ' as DefiLlama records a parent' : '') + (Math.abs(raw - v.odds) > 1e-9 ? '; held within 2% to 95%' : '')) +
+				fx('× Launch odds within ' + H + ' years', p1(v.odds), '(' + p1(v.shareLater) + ' - ' + p1(v.share) + ') / (100% - ' + p1(v.share) + '): a token in ' + H + ' years, given none for ' + age(r.age) + (r.group === 'offlist' ? '; x' + M.parentHaircut + ' as DefiLlama records a parent' : '') + (Math.abs(raw - v.odds) > 1e-9 ? '; held within 2% to 95%' : ''), 'ln') +
 				fx('= Implied value', money(v.implied), money(v.launch) + ' x ' + p1(v.odds) + ' = $' + v.implied.toLocaleString('en') + ', as board.json holds it; rank ' + r.rank + ' of ' + rows.length + ', ' + r.spread + ' across 200 refits of the value curve', 'k') + '</section>' +
 			'<section class="panel"><h3>Launch odds by age <span class="fn">launchOdds()</span></h3>' + oddsCurve(r) + '</section>' +
 			'<section class="panel"><h3>Where it sits: traded (teal), board (amber), this one (rose)</h3>' + scatter(520, 160, x) + '</section></div>' +

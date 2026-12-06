@@ -4,6 +4,158 @@
 	'use strict';
 	var Dm = typeof module === 'object' && module.exports ? require('./model.js') : root.Dawn;
 
+	// ---- Launch value
+	var TERMS = ['years', 'chains', 'growth', 'cat'], CAT_PEN = 6;
+	var LABEL = { years: '+ years listed, log', chains: '+ chain count, log', growth: '+ 7-day growth', cat: '+ category, ridge ' + CAT_PEN };
+	function design(r, M, terms, cats) {
+		var f = Dm.features(r, M), x = [1, f.lt];
+		if (terms.indexOf('years') >= 0) x.push(f.ly);
+		if (terms.indexOf('chains') >= 0) x.push(f.lc);
+		if (terms.indexOf('growth') >= 0) x.push(f.g7);
+		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
+		if (terms.indexOf('cat') >= 0) cats.forEach(function (c) { x.push((r.category || '-') === c ? 1 : 0); });
+		return x;
+	}
+	function fitValue(rows, M) {
+		// A cap under 1% or over 100x of TVL prices something else (a dead token, a parent business): screened out.
+		var priced = rows.filter(function (r) { return r.group === 'comp'; }), cats = [];
+		var comps = priced.filter(function (r) { return r.mcap >= r.tvl / 100 && r.mcap <= r.tvl * 100; });
+		comps.forEach(function (r) { if (cats.indexOf(r.category || '-') < 0) cats.push(r.category || '-'); });
+		cats.sort();
+		var w = walk(comps);
+		function score(terms) {
+			return { loo: miss(loo(comps, M, terms, cats)), wf: miss(w.test.map(function (r) { return Math.log10(r.mcap) - predict(w.train, r, M, terms, cats); })) };
+		}
+		// A term stays when it cuts the two blind misses together (their geometric mean) by 1% or more; the
+		// terms kept must then beat the size curve alone on both tests, or the size curve is all that stays.
+		var flat = score(null), size = score([]), best = size, kept = [], gm = function (s) { return Math.sqrt(s.loo * s.wf); };
+		var ladder = [{ term: 'flat multiple of TVL', loo: flat.loo, wf: flat.wf, kept: 'baseline' }, { term: 'size curve, log TVL', loo: size.loo, wf: size.wf, kept: 'kept' }];
+		TERMS.forEach(function (t) {
+			var s = score(kept.concat([t])), ok = gm(s) < gm(best) * 0.99;
+			ladder.push({ term: LABEL[t], loo: s.loo, wf: s.wf, kept: ok ? 'kept' : 'tested, not kept' });
+			if (ok) { kept.push(t); best = s; }
+		});
+		if (kept.length && !(best.loo < size.loo && best.wf < size.wf)) {
+			kept = []; ladder.forEach(function (l, i) { if (i > 1) l.kept = 'tested, not kept'; });
+		}
+		var pl = score(kept.concat(['placebo']));
+		ladder.push({ term: '+ placebo, random', loo: pl.loo, wf: pl.wf, kept: gm(pl) < gm(best) * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
+		// coef(): a fitted vector as the named terms model.js reads.
+		var coef = function (b) {
+			var j = 2, v = { b0: round(b[0], 5), size: round(b[1], 5) };
+			['years', 'chains', 'growth'].forEach(function (t) { if (kept.indexOf(t) >= 0) v[t] = round(b[j++], 5); });
+			if (kept.indexOf('cat') >= 0) { v.cat = {}; cats.forEach(function (c) { v.cat[c] = round(b[j++], 5); }); }
+			return v;
+		};
+		var b = fitOn(comps, M, kept, cats), v = coef(b);
+		// The printed range: quantiles of the blind residuals, then how often later peers land inside it.
+		var res = loo(comps, M, kept, cats), tr = loo(w.train, M, kept, cats);
+		var wf = w.test.map(function (r) { return Math.log10(r.mcap) - predict(w.train, r, M, kept, cats); });
+		v.miss = { p10: round(quantile(res, 0.1), 4), p25: round(quantile(res, 0.25), 4), p75: round(quantile(res, 0.75), 4), p90: round(quantile(res, 0.9), 4) };
+		var l3 = Math.log10(3), honesty = {
+			within3: { loo: inside(res, -l3, l3), wf: inside(wf, -l3, l3) },
+			in50: { loo: inside(res, v.miss.p25, v.miss.p75), wf: inside(wf, quantile(tr, 0.25), quantile(tr, 0.75)) },
+			in80: { loo: inside(res, v.miss.p10, v.miss.p90), wf: inside(wf, quantile(tr, 0.1), quantile(tr, 0.9)) } };
+		var rnd = seeded(20261114), slopes = [], levels = [], curves = [];
+		for (var k = 0; k < 200; k++) {
+			var bb = fitOn(comps.map(function () { return comps[Math.floor(rnd() * comps.length)]; }), M, kept, cats, b);
+			slopes.push(bb[1]); levels.push(bb[0] + bb[1] * 8); curves.push(coef(bb));
+		}
+		var sd = function (x) { var m = mean(x); return Math.sqrt(mean(x.map(function (y) { return (y - m) * (y - m); }))); };
+		return { value: v, ladder: ladder, honesty: honesty, boot: { size: round(sd(slopes), 4), level: round(sd(levels), 4) }, curves: curves,
+			comps: comps, blind: comps.map(function (r, i) { return Math.round(Math.pow(10, Math.log10(r.mcap) - res[i])); }), n: comps.length, screened: priced.length - comps.length, wfTest: w.test.length };
+	}
+	function fitOn(rows, M, terms, cats, start) {
+		var X = rows.map(function (r) { return design(r, M, terms, cats); }), n = X[0].length, nc = terms.indexOf('cat') >= 0 ? cats.length : 0;
+		return robust(X, rows.map(function (r) { return Math.log10(r.mcap); }), X[0].map(function (_, j) { return j >= n - nc ? CAT_PEN : 0; }), start);
+	}
+	function predict(train, r, M, terms, cats, start) { // terms null: the flat baseline, the median cap/TVL multiple
+		if (terms === null) return Math.log10(r.tvl) + quantile(train.map(function (t) { return Math.log10(t.mcap / t.tvl); }), 0.5);
+		return dot(design(r, M, terms, cats), fitOn(train, M, terms, cats, start));
+	}
+	function loo(rows, M, terms, cats) {
+		var all = terms === null ? null : fitOn(rows, M, terms, cats);
+		return rows.map(function (r, i) { return Math.log10(r.mcap) - predict(rows.filter(function (_, j) { return j !== i; }), r, M, terms, cats, all); });
+	}
+	function miss(res) { return Math.pow(10, quantile(res.map(Math.abs), 0.5)); }
+	function inside(x, lo, hi) { return x.filter(function (v) { return v >= lo && v <= hi; }).length / Math.max(1, x.length); }
+
+	// ---- Token odds
+	var OTERMS = ['size', 'growth', 'catShare'];
+	var OLABEL = { size: '+ size, log TVL', growth: '+ 7-day growth', catShare: '+ category share, shrunk' };
+	function has(r) { return r.symbol !== null ? 1 : 0; }
+	function catLogits(rows) { // each category's token share, shrunk toward the base rate with 10 peers' weight
+		var base = mean(rows.map(has)), by = {}, out = {};
+		rows.forEach(function (r) { var c = r.category || '-'; (by[c] = by[c] || []).push(has(r)); });
+		Object.keys(by).forEach(function (c) {
+			var s = (by[c].reduce(function (a, b) { return a + b; }, 0) + 10 * base) / (by[c].length + 10);
+			out[c] = round(Math.log(s / (1 - s)) - Math.log(base / (1 - base)), 4);
+		});
+		return out;
+	}
+	function odesign(r, M, terms, lg) {
+		var f = Dm.features(r, M), x = [1, Math.log(f.years + 0.25)];
+		if (terms.indexOf('size') >= 0) x.push(f.lt);
+		if (terms.indexOf('growth') >= 0) x.push(f.g7);
+		if (terms.indexOf('catShare') >= 0) x.push(lg[r.category || '-'] || 0);
+		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
+		return x;
+	}
+	function oprobs(train, test, M, terms) {
+		if (terms === null) { var m = mean(train.map(has)); return test.map(function () { return m; }); }
+		var lg = catLogits(train), b = logistic(train.map(function (r) { return odesign(r, M, terms, lg); }), train.map(has));
+		return test.map(function (r) { return sig(dot(odesign(r, M, terms, lg), b)); });
+	}
+	function fitOdds(rows, M) {
+		var peers = rows.filter(function (r) { return ['comp', 'nocap', 'watch', 'early', 'offlist'].indexOf(r.group) >= 0; }), y = peers.map(has);
+		function oof(terms) { // ten-fold by position: each peer's share from a fit that left its fold out
+			var p = [];
+			for (var k = 0; k < 10; k++) {
+				var test = [], idx = [];
+				peers.forEach(function (r, i) { if (i % 10 === k) { test.push(r); idx.push(i); } });
+				oprobs(peers.filter(function (_, i) { return i % 10 !== k; }), test, M, terms).forEach(function (q, t) { p[idx[t]] = q; });
+			}
+			return p;
+		}
+		function cv(terms) { return brier(oof(terms), y); }
+		var w = walk(peers);
+		function wf(terms) { return brier(oprobs(w.train, w.test, M, terms), w.test.map(has)); }
+		var best = { cv: cv([]), wf: wf([]) }, kept = [];
+		var ladder = [{ term: 'base rate', cv: cv(null), wf: wf(null), kept: 'baseline' }, { term: '+ years listed, log', cv: best.cv, wf: best.wf, kept: 'kept' }];
+		OTERMS.forEach(function (t) {
+			var s = { cv: cv(kept.concat([t])), wf: wf(kept.concat([t])) }, ok = s.cv < best.cv * 0.99 && s.wf < best.wf * 0.99;
+			ladder.push({ term: OLABEL[t], cv: s.cv, wf: s.wf, kept: ok ? 'kept' : 'tested, not kept' });
+			if (ok) { kept.push(t); best = s; }
+		});
+		var pt = kept.concat(['placebo']), pl = { cv: cv(pt), wf: wf(pt) };
+		ladder.push({ term: '+ placebo, random', cv: pl.cv, wf: pl.wf, kept: pl.cv < best.cv * 0.99 && pl.wf < best.wf * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
+		var lg = catLogits(peers), b = logistic(peers.map(function (r) { return odesign(r, M, kept, lg); }), y), j = 2;
+		var o = { b0: round(b[0], 5), age: round(b[1], 5) };
+		if (kept.indexOf('size') >= 0) o.size = round(b[j++], 5);
+		if (kept.indexOf('growth') >= 0) o.growth = round(b[j++], 5);
+		if (kept.indexOf('catShare') >= 0) o.catShare = round(b[j++], 5);
+		// Calibration: peers in fifths by their held-out share, the share stated against the share that record a token.
+		var p = oof(kept), order = p.map(function (_, i) { return i; }).sort(function (a, b) { return p[a] - p[b] || a - b; }), calib = [];
+		for (var f = 0; f < 5; f++) {
+			var part = order.slice(Math.floor(f * order.length / 5), Math.floor((f + 1) * order.length / 5));
+			calib.push({ stated: round(mean(part.map(function (i) { return p[i]; })), 4), seen: round(mean(part.map(function (i) { return y[i]; })), 4), n: part.length });
+		}
+		return { odds: o, catLogit: lg, ladder: ladder, calib: calib, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
+	}
+
+	// fitAll(): the whole model from the snapshot's rows, the same object main.ts writes into data.js.
+	function fitAll(rows) {
+		var ranked = rows.filter(function (r) { return r.group === 'watch' || r.group === 'early' || r.group === 'offlist'; });
+		var M = { market7d: round(quantile(rows.filter(function (r) { return r.c7 !== null; }).map(function (r) { return r.c7; }), 0.5), 4),
+			medianYears: round(quantile(ranked.filter(function (r) { return r.age !== null; }).map(function (r) { return r.age / 365; }), 0.5), 4),
+			horizonYears: 2, parentHaircut: 0.5 };
+		var V = fitValue(rows, M);
+		M.value = V.value;
+		var O = fitOdds(rows, M);
+		M.odds = O.odds; M.catLogit = O.catLogit;
+		return { M: M, V: V, O: O };
+	}
+
 	// ---- The ledger
 	var BRIDGE = ['Bridge', 'Canonical Bridge'], STAKED = ['Liquid Staking', 'Liquid Restaking', 'Restaked BTC'];
 	var VERSIONED = /\s(V\d+(\.\d+)?|v\d+(\.\d+)?|\d+\.\d+)$/, WRAPPED = /\b(wrapped|staked|staking)\b/i;
@@ -131,159 +283,6 @@
 		var test = dated.slice(Math.floor(dated.length * 2 / 3)), inTest = {};
 		test.forEach(function (r) { inTest[r.slug] = 1; });
 		return { train: rows.filter(function (r) { return !inTest[r.slug]; }), test: test };
-	}
-
-	// ---- Launch value
-	var TERMS = ['years', 'chains', 'growth', 'cat'], CAT_PEN = 6;
-	var LABEL = { years: '+ years listed, log', chains: '+ chain count, log', growth: '+ 7-day growth', cat: '+ category, ridge ' + CAT_PEN };
-	function design(r, M, terms, cats) {
-		var f = Dm.features(r, M), x = [1, f.lt];
-		if (terms.indexOf('years') >= 0) x.push(f.ly);
-		if (terms.indexOf('chains') >= 0) x.push(f.lc);
-		if (terms.indexOf('growth') >= 0) x.push(f.g7);
-		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
-		if (terms.indexOf('cat') >= 0) cats.forEach(function (c) { x.push((r.category || '-') === c ? 1 : 0); });
-		return x;
-	}
-	function fitOn(rows, M, terms, cats, start) {
-		var X = rows.map(function (r) { return design(r, M, terms, cats); }), n = X[0].length, nc = terms.indexOf('cat') >= 0 ? cats.length : 0;
-		return robust(X, rows.map(function (r) { return Math.log10(r.mcap); }), X[0].map(function (_, j) { return j >= n - nc ? CAT_PEN : 0; }), start);
-	}
-	function predict(train, r, M, terms, cats, start) { // terms null: the flat baseline, the median cap/TVL multiple
-		if (terms === null) return Math.log10(r.tvl) + quantile(train.map(function (t) { return Math.log10(t.mcap / t.tvl); }), 0.5);
-		return dot(design(r, M, terms, cats), fitOn(train, M, terms, cats, start));
-	}
-	function loo(rows, M, terms, cats) {
-		var all = terms === null ? null : fitOn(rows, M, terms, cats);
-		return rows.map(function (r, i) { return Math.log10(r.mcap) - predict(rows.filter(function (_, j) { return j !== i; }), r, M, terms, cats, all); });
-	}
-	function miss(res) { return Math.pow(10, quantile(res.map(Math.abs), 0.5)); }
-	function inside(x, lo, hi) { return x.filter(function (v) { return v >= lo && v <= hi; }).length / Math.max(1, x.length); }
-
-	function fitValue(rows, M) {
-		// A cap under 1% or over 100x of TVL prices something else (a dead token, a parent business): screened out.
-		var priced = rows.filter(function (r) { return r.group === 'comp'; }), cats = [];
-		var comps = priced.filter(function (r) { return r.mcap >= r.tvl / 100 && r.mcap <= r.tvl * 100; });
-		comps.forEach(function (r) { if (cats.indexOf(r.category || '-') < 0) cats.push(r.category || '-'); });
-		cats.sort();
-		var w = walk(comps);
-		function score(terms) {
-			return { loo: miss(loo(comps, M, terms, cats)), wf: miss(w.test.map(function (r) { return Math.log10(r.mcap) - predict(w.train, r, M, terms, cats); })) };
-		}
-		// A term stays when it cuts the two blind misses together (their geometric mean) by 1% or more; the
-		// terms kept must then beat the size curve alone on both tests, or the size curve is all that stays.
-		var flat = score(null), size = score([]), best = size, kept = [], gm = function (s) { return Math.sqrt(s.loo * s.wf); };
-		var ladder = [{ term: 'flat multiple of TVL', loo: flat.loo, wf: flat.wf, kept: 'baseline' }, { term: 'size curve, log TVL', loo: size.loo, wf: size.wf, kept: 'kept' }];
-		TERMS.forEach(function (t) {
-			var s = score(kept.concat([t])), ok = gm(s) < gm(best) * 0.99;
-			ladder.push({ term: LABEL[t], loo: s.loo, wf: s.wf, kept: ok ? 'kept' : 'dropped' });
-			if (ok) { kept.push(t); best = s; }
-		});
-		if (kept.length && !(best.loo < size.loo && best.wf < size.wf)) {
-			kept = []; ladder.forEach(function (l, i) { if (i > 1) l.kept = 'dropped'; });
-		}
-		var pl = score(kept.concat(['placebo']));
-		ladder.push({ term: '+ placebo, random', loo: pl.loo, wf: pl.wf, kept: gm(pl) < gm(best) * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
-		// coef(): a fitted vector as the named terms model.js reads.
-		var coef = function (b) {
-			var j = 2, v = { b0: round(b[0], 5), size: round(b[1], 5) };
-			['years', 'chains', 'growth'].forEach(function (t) { if (kept.indexOf(t) >= 0) v[t] = round(b[j++], 5); });
-			if (kept.indexOf('cat') >= 0) { v.cat = {}; cats.forEach(function (c) { v.cat[c] = round(b[j++], 5); }); }
-			return v;
-		};
-		var b = fitOn(comps, M, kept, cats), v = coef(b);
-		// The printed range: quantiles of the blind residuals, then how often later peers land inside it.
-		var res = loo(comps, M, kept, cats), tr = loo(w.train, M, kept, cats);
-		var wf = w.test.map(function (r) { return Math.log10(r.mcap) - predict(w.train, r, M, kept, cats); });
-		v.miss = { p10: round(quantile(res, 0.1), 4), p25: round(quantile(res, 0.25), 4), p75: round(quantile(res, 0.75), 4), p90: round(quantile(res, 0.9), 4) };
-		var l3 = Math.log10(3), honesty = {
-			within3: { loo: inside(res, -l3, l3), wf: inside(wf, -l3, l3) },
-			in50: { loo: inside(res, v.miss.p25, v.miss.p75), wf: inside(wf, quantile(tr, 0.25), quantile(tr, 0.75)) },
-			in80: { loo: inside(res, v.miss.p10, v.miss.p90), wf: inside(wf, quantile(tr, 0.1), quantile(tr, 0.9)) } };
-		var rnd = seeded(20261114), slopes = [], levels = [], curves = [];
-		for (var k = 0; k < 200; k++) {
-			var bb = fitOn(comps.map(function () { return comps[Math.floor(rnd() * comps.length)]; }), M, kept, cats, b);
-			slopes.push(bb[1]); levels.push(bb[0] + bb[1] * 8); curves.push(coef(bb));
-		}
-		var sd = function (x) { var m = mean(x); return Math.sqrt(mean(x.map(function (y) { return (y - m) * (y - m); }))); };
-		return { value: v, ladder: ladder, honesty: honesty, boot: { size: round(sd(slopes), 4), level: round(sd(levels), 4) }, curves: curves,
-			comps: comps, blind: comps.map(function (r, i) { return Math.round(Math.pow(10, Math.log10(r.mcap) - res[i])); }), n: comps.length, screened: priced.length - comps.length, wfTest: w.test.length };
-	}
-
-	// ---- Token odds
-	var OTERMS = ['size', 'growth', 'catShare'];
-	var OLABEL = { size: '+ size, log TVL', growth: '+ 7-day growth', catShare: '+ category share, shrunk' };
-	function has(r) { return r.symbol !== null ? 1 : 0; }
-	function catLogits(rows) { // each category's token share, shrunk toward the base rate with 10 peers' weight
-		var base = mean(rows.map(has)), by = {}, out = {};
-		rows.forEach(function (r) { var c = r.category || '-'; (by[c] = by[c] || []).push(has(r)); });
-		Object.keys(by).forEach(function (c) {
-			var s = (by[c].reduce(function (a, b) { return a + b; }, 0) + 10 * base) / (by[c].length + 10);
-			out[c] = round(Math.log(s / (1 - s)) - Math.log(base / (1 - base)), 4);
-		});
-		return out;
-	}
-	function odesign(r, M, terms, lg) {
-		var f = Dm.features(r, M), x = [1, Math.log(f.years + 0.25)];
-		if (terms.indexOf('size') >= 0) x.push(f.lt);
-		if (terms.indexOf('growth') >= 0) x.push(f.g7);
-		if (terms.indexOf('catShare') >= 0) x.push(lg[r.category || '-'] || 0);
-		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
-		return x;
-	}
-	function oprobs(train, test, M, terms) {
-		if (terms === null) { var m = mean(train.map(has)); return test.map(function () { return m; }); }
-		var lg = catLogits(train), b = logistic(train.map(function (r) { return odesign(r, M, terms, lg); }), train.map(has));
-		return test.map(function (r) { return sig(dot(odesign(r, M, terms, lg), b)); });
-	}
-	function fitOdds(rows, M) {
-		var peers = rows.filter(function (r) { return ['comp', 'nocap', 'watch', 'early', 'offlist'].indexOf(r.group) >= 0; }), y = peers.map(has);
-		function oof(terms) { // ten-fold by position: each peer's share from a fit that left its fold out
-			var p = [];
-			for (var k = 0; k < 10; k++) {
-				var test = [], idx = [];
-				peers.forEach(function (r, i) { if (i % 10 === k) { test.push(r); idx.push(i); } });
-				oprobs(peers.filter(function (_, i) { return i % 10 !== k; }), test, M, terms).forEach(function (q, t) { p[idx[t]] = q; });
-			}
-			return p;
-		}
-		function cv(terms) { return brier(oof(terms), y); }
-		var w = walk(peers);
-		function wf(terms) { return brier(oprobs(w.train, w.test, M, terms), w.test.map(has)); }
-		var best = { cv: cv([]), wf: wf([]) }, kept = [];
-		var ladder = [{ term: 'base rate', cv: cv(null), wf: wf(null), kept: 'baseline' }, { term: '+ years listed, log', cv: best.cv, wf: best.wf, kept: 'kept' }];
-		OTERMS.forEach(function (t) {
-			var s = { cv: cv(kept.concat([t])), wf: wf(kept.concat([t])) }, ok = s.cv < best.cv * 0.99 && s.wf < best.wf * 0.99;
-			ladder.push({ term: OLABEL[t], cv: s.cv, wf: s.wf, kept: ok ? 'kept' : 'dropped' });
-			if (ok) { kept.push(t); best = s; }
-		});
-		var pt = kept.concat(['placebo']), pl = { cv: cv(pt), wf: wf(pt) };
-		ladder.push({ term: '+ placebo, random', cv: pl.cv, wf: pl.wf, kept: pl.cv < best.cv * 0.99 && pl.wf < best.wf * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
-		var lg = catLogits(peers), b = logistic(peers.map(function (r) { return odesign(r, M, kept, lg); }), y), j = 2;
-		var o = { b0: round(b[0], 5), age: round(b[1], 5) };
-		if (kept.indexOf('size') >= 0) o.size = round(b[j++], 5);
-		if (kept.indexOf('growth') >= 0) o.growth = round(b[j++], 5);
-		if (kept.indexOf('catShare') >= 0) o.catShare = round(b[j++], 5);
-		// Calibration: peers in fifths by their held-out share, the share stated against the share that record a token.
-		var p = oof(kept), order = p.map(function (_, i) { return i; }).sort(function (a, b) { return p[a] - p[b] || a - b; }), calib = [];
-		for (var f = 0; f < 5; f++) {
-			var part = order.slice(Math.floor(f * order.length / 5), Math.floor((f + 1) * order.length / 5));
-			calib.push({ stated: round(mean(part.map(function (i) { return p[i]; })), 4), seen: round(mean(part.map(function (i) { return y[i]; })), 4), n: part.length });
-		}
-		return { odds: o, catLogit: lg, ladder: ladder, calib: calib, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
-	}
-
-	// fitAll(): the whole model from the snapshot's rows, the same object main.ts writes into data.js.
-	function fitAll(rows) {
-		var ranked = rows.filter(function (r) { return r.group === 'watch' || r.group === 'early' || r.group === 'offlist'; });
-		var M = { market7d: round(quantile(rows.filter(function (r) { return r.c7 !== null; }).map(function (r) { return r.c7; }), 0.5), 4),
-			medianYears: round(quantile(ranked.filter(function (r) { return r.age !== null; }).map(function (r) { return r.age / 365; }), 0.5), 4),
-			horizonYears: 2, parentHaircut: 0.5 };
-		var V = fitValue(rows, M);
-		M.value = V.value;
-		var O = fitOdds(rows, M);
-		M.odds = O.odds; M.catLogit = O.catLogit;
-		return { M: M, V: V, O: O };
 	}
 
 	var api = { groupOf: groupOf, fitValue: fitValue, fitOdds: fitOdds, fitAll: fitAll, round: round };

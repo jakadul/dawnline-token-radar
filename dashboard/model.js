@@ -1,6 +1,10 @@
-// Dawnline's row model: one file the board (main.ts, through Node) and the page (the browser) both run,
-// so every number on screen is recomputed from the snapshot's own fields and the fitted coefficients
-// data.js carries. impliedValue() prices a row; farmPlan() costs the steps to farm it.
+// Dawnline's row model: shared by main.ts (Node) and the page (browser), so every number on screen
+// is recomputed from the snapshot's fields and fitted coefficients (no protocol is named in code).
+// Screen-to-code map:
+//   1-board: KPIs, ledger (refit.js groupOf), fitted formulas and blind tests (refit.js fitValue/fitOdds), the board (impliedValue, farmPlan)
+//   2-detail (HertzFlow): rank, implied value, verdict, the arithmetic (launchParts, tokenShare, launchOdds, impliedValue);
+//     the page goes on with its plan, odds curve, net tables, what-ifs and priced peers
+//   3-filtered: Early + FARM by net per hour, HertzFlow's costed, timed steps open (farmPlan, planAt)
 (function (root) {
 	'use strict';
 	var LN10 = Math.LN10;

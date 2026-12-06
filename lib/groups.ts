@@ -1,5 +1,5 @@
 // The snapshot's shape, its parser and the one date sum the model needs. Which group each protocol
-// lands in (dashboard/fit.js groupOf) follows the snapshot's own rule (input/README.md).
+// lands in (dashboard/refit.js groupOf) follows the snapshot's own rule (input/README.md).
 
 export interface Protocol {
   slug: string;

@@ -1,5 +1,5 @@
 // Dawnline's fits, run by main.ts and again by the page. fitValue() and fitOdds() keep a term only when
-// two blind tests agree: leave-one-out (or ten-fold) and walk-forward (older listings price newer ones).
+// two blind tests back it: leave-one-out (or ten-fold) and walk-forward (older listings price newer ones).
 (function (root) {
 	'use strict';
 	var Dm = typeof module === 'object' && module.exports ? require('./model.js') : root.Dawn;
@@ -42,14 +42,72 @@
 		}
 		return M.map(function (r, i) { return Math.abs(r[i]) < 1e-12 ? 0 : r[n] / r[i]; });
 	}
-	function normal(X, w, y, pen) { // solve (X'WX + diag(pen)) b = X'Wy
+	function gram(X, w, y, pen) { // X'WX + diag(pen) and X'Wy
 		var k = X[0].length, A = [], v = [], i, a, c;
 		for (a = 0; a < k; a++) { A.push(new Array(k).fill(0)); v.push(0); }
-		for (i = 0; i < X.length; i++) for (a = 0; a < k; a++) { v[a] += w[i] * X[i][a] * y[i]; for (c = 0; c < k; c++) A[a][c] += w[i] * X[i][a] * X[i][c]; }
+		for (i = 0; i < X.length; i++) { // only a row's nonzero columns add anything (category flags are mostly 0)
+			var x = X[i], nz = [], p, q;
+			for (a = 0; a < k; a++) if (x[a] !== 0) nz.push(a);
+			for (p = 0; p < nz.length; p++) { a = nz[p]; v[a] += w[i] * x[a] * y[i]; for (q = 0; q < nz.length; q++) { c = nz[q]; A[a][c] += w[i] * x[a] * x[c]; } }
+		}
 		for (a = 0; a < k; a++) A[a][a] += pen[a];
-		return solve(A, v);
+		return [A, v];
 	}
-	function ridge(X, y, pen) { return normal(X, X.map(function () { return 1; }), y, pen); }
+	function normal(X, w, y, pen) { var g = gram(X, w, y, pen); return solve(g[0], g[1]); }
+	function chol(A, b) { // A symmetric positive definite: Cholesky, a sixth of the work; else Gauss-Jordan
+		var n = b.length, L = [], i, j, k, s;
+		for (i = 0; i < n; i++) {
+			L.push(new Array(n).fill(0));
+			for (j = 0; j <= i; j++) {
+				for (s = A[i][j], k = 0; k < j; k++) s -= L[i][k] * L[j][k];
+				if (i === j) { if (s <= 1e-12) return solve(A, b); L[i][i] = Math.sqrt(s); } else L[i][j] = s / L[j][j];
+			}
+		}
+		var z = [], x = new Array(n);
+		for (i = 0; i < n; i++) { for (s = b[i], k = 0; k < i; k++) s -= L[i][k] * z[k]; z.push(s / L[i][i]); }
+		for (i = n - 1; i >= 0; i--) { for (s = z[i], k = i + 1; k < n; k++) s -= L[k][i] * x[k]; x[i] = s / L[i][i]; }
+		return x;
+	}
+	// Huber loss: a miss past 0.5 log10 (x3.16) counts linearly, not squared, so a token priced on something
+	// its TVL does not show cannot drag the curve for every other row. Newton steps: rows inside the band
+	// form the curvature, every row pulls by its clipped miss; it stops once a step moves nothing.
+	var HUBER = 0.5;
+	function robust(X, y, pen, start) { // start: a nearby fit to begin from (a leave-one-out from the full fit)
+		var k = X[0].length, n = X.length, nz = X.map(function (x) { var s = []; for (var a = 0; a < k; a++) if (x[a] !== 0) s.push(a); return s; });
+		function step(w, t) { // solve (X'WX + diag(pen)) d = X't - pen b, on each row's nonzero columns
+			var A = [], v = new Array(k).fill(0), i, p, q, a, c;
+			for (a = 0; a < k; a++) A.push(new Array(k).fill(0));
+			for (i = 0; i < n; i++) for (p = 0; p < nz[i].length; p++) {
+				a = nz[i][p]; v[a] += X[i][a] * t[i];
+				if (w[i]) for (q = 0; q < nz[i].length; q++) { c = nz[i][q]; A[a][c] += X[i][a] * X[i][c]; }
+			}
+			for (a = 0; a < k; a++) { A[a][a] += pen[a]; v[a] -= pen[a] * b[a]; }
+			return chol(A, v);
+		}
+		function loss(c) { // the Huber objective with its ridge
+			var L = 0, i, e;
+			for (i = 0; i < n; i++) { e = Math.abs(y[i] - dot(X[i], c)); L += e <= HUBER ? e * e / 2 : HUBER * (e - HUBER / 2); }
+			for (i = 0; i < k; i++) L += pen[i] * c[i] * c[i] / 2;
+			return L;
+		}
+		var b = start ? start.slice() : new Array(k).fill(0);
+		if (!start) b = step(X.map(function () { return 1; }), y);
+		for (var it = 0, now = loss(b); it < 50; it++) {
+			var r = X.map(function (x, i) { return y[i] - dot(x, b); });
+			var d = step(r.map(function (e) { return Math.abs(e) <= HUBER ? 1 : 0; }), r.map(function (e) { return Math.max(-HUBER, Math.min(HUBER, e)); }));
+			for (var h = 1, c = b; h > 1e-6; h /= 2) { // halve the step until the objective falls
+				c = b.map(function (v, j) { return v + h * d[j]; });
+				if (loss(c) <= now) break;
+			}
+			var next = loss(c);
+			if (!(next <= now)) break;
+			var m = 0;
+			for (var j = 0; j < k; j++) m = Math.max(m, Math.abs(c[j] - b[j]));
+			b = c; now = next;
+			if (m < 1e-9) break;
+		}
+		return b;
+	}
 	function sig(z) { return 1 / (1 + Math.exp(-z)); }
 	function logistic(X, y) { // Newton steps, ridge 1 on every coefficient but the intercept
 		var k = X[0].length, b = new Array(k).fill(0), pen = b.map(function (_, j) { return j ? 1 : 0; });
@@ -84,16 +142,17 @@
 		if (terms.indexOf('cat') >= 0) cats.forEach(function (c) { x.push((r.category || '-') === c ? 1 : 0); });
 		return x;
 	}
-	function fitOn(rows, M, terms, cats) {
+	function fitOn(rows, M, terms, cats, start) {
 		var X = rows.map(function (r) { return design(r, M, terms, cats); }), n = X[0].length, nc = terms.indexOf('cat') >= 0 ? cats.length : 0;
-		return ridge(X, rows.map(function (r) { return Math.log10(r.mcap); }), X[0].map(function (_, j) { return j >= n - nc ? CAT_PEN : 0; }));
+		return robust(X, rows.map(function (r) { return Math.log10(r.mcap); }), X[0].map(function (_, j) { return j >= n - nc ? CAT_PEN : 0; }), start);
 	}
-	function predict(train, r, M, terms, cats) { // terms null: the flat baseline, the median cap/TVL multiple
+	function predict(train, r, M, terms, cats, start) { // terms null: the flat baseline, the median cap/TVL multiple
 		if (terms === null) return Math.log10(r.tvl) + quantile(train.map(function (t) { return Math.log10(t.mcap / t.tvl); }), 0.5);
-		return dot(design(r, M, terms, cats), fitOn(train, M, terms, cats));
+		return dot(design(r, M, terms, cats), fitOn(train, M, terms, cats, start));
 	}
 	function loo(rows, M, terms, cats) {
-		return rows.map(function (r, i) { return Math.log10(r.mcap) - predict(rows.filter(function (_, j) { return j !== i; }), r, M, terms, cats); });
+		var all = terms === null ? null : fitOn(rows, M, terms, cats);
+		return rows.map(function (r, i) { return Math.log10(r.mcap) - predict(rows.filter(function (_, j) { return j !== i; }), r, M, terms, cats, all); });
 	}
 	function miss(res) { return Math.pow(10, quantile(res.map(Math.abs), 0.5)); }
 	function inside(x, lo, hi) { return x.filter(function (v) { return v >= lo && v <= hi; }).length / Math.max(1, x.length); }
@@ -108,13 +167,18 @@
 		function score(terms) {
 			return { loo: miss(loo(comps, M, terms, cats)), wf: miss(w.test.map(function (r) { return Math.log10(r.mcap) - predict(w.train, r, M, terms, cats); })) };
 		}
-		var flat = score(null), best = score([]), kept = [];
-		var ladder = [{ term: 'flat median multiple of TVL', loo: flat.loo, wf: flat.wf, kept: 'baseline' }, { term: 'size curve, log TVL', loo: best.loo, wf: best.wf, kept: 'kept' }];
+		// A term stays when it cuts the two blind misses together (their geometric mean) by 1% or more; the
+		// terms kept must then beat the size curve alone on both tests, or the size curve is all that stays.
+		var flat = score(null), size = score([]), best = size, kept = [], gm = function (s) { return Math.sqrt(s.loo * s.wf); };
+		var ladder = [{ term: 'flat median multiple of TVL', loo: flat.loo, wf: flat.wf, kept: 'baseline' }, { term: 'size curve, log TVL', loo: size.loo, wf: size.wf, kept: 'kept' }];
 		TERMS.forEach(function (t) {
-			var s = score(kept.concat([t])), ok = s.loo < best.loo * 0.99 && s.wf < best.wf * 0.99;
+			var s = score(kept.concat([t])), ok = gm(s) < gm(best) * 0.99;
 			ladder.push({ term: LABEL[t], loo: s.loo, wf: s.wf, kept: ok ? 'kept' : 'tested, not kept' });
 			if (ok) { kept.push(t); best = s; }
 		});
+		if (kept.length && !(best.loo < size.loo && best.wf < size.wf)) {
+			kept = []; ladder.forEach(function (l, i) { if (i > 1) l.kept = 'tested, not kept'; });
+		}
 		var b = fitOn(comps, M, kept, cats), j = 2, v = { b0: round(b[0], 5), size: round(b[1], 5) };
 		if (kept.indexOf('years') >= 0) v.years = round(b[j++], 5);
 		if (kept.indexOf('chains') >= 0) v.chains = round(b[j++], 5);
@@ -130,7 +194,7 @@
 			in80: { loo: inside(res, v.miss.p10, v.miss.p90), wf: inside(wf, quantile(tr, 0.1), quantile(tr, 0.9)) } };
 		var rnd = seeded(20261114), slopes = [], levels = [];
 		for (var k = 0; k < 200; k++) {
-			var bb = fitOn(comps.map(function () { return comps[Math.floor(rnd() * comps.length)]; }), M, kept, cats);
+			var bb = fitOn(comps.map(function () { return comps[Math.floor(rnd() * comps.length)]; }), M, kept, cats, b);
 			slopes.push(bb[1]); levels.push(bb[0] + bb[1] * 8);
 		}
 		var sd = function (x) { var m = mean(x); return Math.sqrt(mean(x.map(function (y) { return (y - m) * (y - m); }))); };

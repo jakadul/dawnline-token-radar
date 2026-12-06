@@ -46,7 +46,8 @@ export function buildRadar(s: Snapshot) {
   });
   ranked.sort((a, b) => b.v.implied - a.v.implied || (a.r.slug < b.r.slug ? -1 : 1));
 
-  const lane = (g: string) => (g === 'watch' ? 'watchlist' : g === 'early' ? 'early, under the floor' : 'off-list, parent recorded');
+  const floor = '$' + Math.round(s.floor_usd / 1e6) + 'M';
+  const lane = (g: string) => (g === 'watch' ? 'watchlist' : g === 'early' ? 'early, under ' + floor : 'off-list, parent recorded');
   const board: BoardRow[] = ranked.map(({ r, v, plan }, i) => ({
     slug: r.slug, name: r.name, rank: i + 1, implied_value_usd: v.implied, farm_steps: plan.steps.map(Dawn.stepLine),
     lane: lane(r.group), launch_value_usd: Math.round(v.launch), launch_odds: Fit.round(v.odds, 4),
@@ -58,7 +59,7 @@ export function buildRadar(s: Snapshot) {
     meta: { as_of: s.as_of, source: s.source, floor: s.floor_usd, protocols: rows.length, watchlist: s.watchlist, settings: SETTINGS },
     M,
     labels: {
-      watch: 'Ranked · watchlist', early: 'Ranked · early, under the floor', offlist: 'Ranked · over the floor, off the list',
+      watch: 'Ranked · watchlist', early: 'Ranked · early, under ' + floor, offlist: 'Ranked · off-list, over ' + floor,
       comp: 'Token trades · priced comparable', product: 'Token trades · product of a priced token', nocap: 'Token recorded · no market cap',
       bridge: 'Set aside · bridge', staked: 'Set aside · liquid / restaked form', exchange: 'Set aside · exchange', versioned: 'Set aside · versioned or wrapped name',
     },

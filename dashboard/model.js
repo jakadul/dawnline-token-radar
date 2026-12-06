@@ -30,7 +30,7 @@
 		parts.push(['Size, log TVL with carry', v.size * (f.lt - 8)]);
 		if (v.years) parts.push(['Years listed, log', v.years * f.ly]);
 		if (v.chains) parts.push(['Chain count, log', v.chains * f.lc]);
-		if (v.growth) parts.push(['7-day growth', v.growth * f.g7]);
+		if (v.growth) parts.push(['7-day growth premium', v.growth * f.g7]);
 		if (v.cat) parts.push(['Category effect (' + (cat || 'none') + ')', v.cat[cat || '-'] || 0]);
 		return parts;
 	}
@@ -68,6 +68,61 @@
 		};
 	}
 
+	// The plan: the smallest deposit on the ladder that clears the hourly rate; else the cap if it nets
+	// anything; else the smallest, which loses least.
+	var LADDER = [1000, 2500, 5000, 10000, 25000, 50000, 100000];
+	function farmPlan(r, v, S) {
+		if (S.deposit) return planAt(r, v, S.deposit, S);
+		var plans = LADDER.map(function (d) { return planAt(r, v, d, S); });
+		for (var i = 0; i < plans.length; i++) if (plans[i].verdict === 'FARM') return plans[i];
+		var cap = plans[plans.length - 1];
+		return cap.net > 0 ? cap : plans[0];
+	}
+
+	// One plan at one deposit: steps with their cost and time, then the expected drop against the bill.
+	function planAt(r, v, deposit, S) {
+		var kind = kindOf(r.category), chain = cheapestChain(r.chains), gas = gasOf(chain);
+		var hold = S.holdDays, weeks = Math.max(1, Math.round(hold / 7));
+		var age = r.age === null ? 365 : r.age;
+		var counted = Math.min(age + hold, 365); // the drop counts dollar-days over a year at most
+		// Your share of the dollar-days a drop counts, to 4 significant figures, so the budget line multiplies out to the cent.
+		var share = Number(((deposit * hold) / (r.tvl * counted)).toPrecision(4));
+		var drop = cents(S.dropShare * v.implied * share);
+		var d = money(deposit), steps = [];
+		function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cents(cost), min: min }); }
+		add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
+		add('Day 0', 'Open ' + r.name + ' from defillama.com/protocol/' + r.slug + ', match the contract address against its docs, read what the strategy holds, and never sign an approval from a link sent in a DM', 0, 10);
+		add('Day 0', 'Read the ' + r.name + ' audits, withdrawal delay and what backs the position; stop here if there is no audit or exits can be paused', 0, 10);
+		if (kind.kyc) add('Day 0', 'Pass the ' + r.name + ' identity checks (1 to 3 days) with the wallet you will hold in', 0, kind.kyc);
+		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10);
+		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
+		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
+		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
+		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
+		add('Token day', 'If a token is announced: check eligibility on the ' + r.name + ' site, claim to this wallet in one transaction, then sell or hold by your plan that day', gas, 15);
+		add('Each step', 'Log date, transaction hash, amount and dollar value in a sheet: a claim may ask the wallet to prove its history, and a drop is income in many places on the day it lands', 0, 10);
+		var bill = 0, min = 0;
+		for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }
+		bill = cents(bill);
+		// Capital charge: what the money would earn in T-bills, less what the position earns itself, plus
+		// the strategy's expected loss a year (contract, peg or first-loss risk); never below zero.
+		var rate = Math.max(0, S.tbill * 100 - kind.apr + kind.risk);
+		var capital = cents(deposit * rate / 100 * hold / 365);
+		// Work is billed in tenths of an hour, so net / hours on screen gives the hourly figure exactly.
+		var net = cents(drop - bill - capital), hours = Math.max(1, Math.round(min / 6)) / 10, perHour = net / hours;
+		var verdict = perHour >= S.rate ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
+		add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work (' + min + ' min, billed in tenths), against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% x ' + usd(v.implied) + ' implied x your ' + (share * 100).toPrecision(4) + '% of counted dollar-days). Net ' + money(net) + ' / ' + hours.toFixed(1) + ' h = ' + money(perHour) + ' an hour: ' + verdict + '. Breaks even at a ' + (100 * (bill + capital) / (v.implied * share)).toPrecision(2) + '% drop share', bill + capital, 0);
+		return { kind: kind.label, chain: chain, deposit: deposit, hold: hold, counted: counted, share: share, drop: drop, bill: bill,
+			capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, steps: steps };
+	}
+
+	function stepLine(s) {
+		return s.when + ': ' + s.text + (s.when === 'Budget' ? '' : ' (cost ' + money(s.cost) + ', ' + s.min + ' min)');
+	}
+
+	function cents(x) { return Math.round(x * 100) / 100; }
+	function usd(x) { return '$' + Math.round(x).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
+
 	function money(x) {
 		var a = Math.abs(x), s = x < 0 ? '-$' : '$';
 		if (a >= 1e9) return s + (a / 1e9).toFixed(2) + 'B';
@@ -84,55 +139,6 @@
 		return best;
 	}
 
-	// One plan at one deposit: steps with their cost and time, then the expected drop against the bill.
-	function planAt(r, v, deposit, S) {
-		var kind = kindOf(r.category), chain = cheapestChain(r.chains), gas = gasOf(chain);
-		var hold = S.holdDays, weeks = Math.max(1, Math.round(hold / 7));
-		var age = r.age === null ? 365 : r.age;
-		var counted = Math.min(age + hold, 365); // the drop counts dollar-days over a year at most
-		var share = (deposit * hold) / (r.tvl * counted);
-		var drop = S.dropShare * v.implied * share;
-		var d = money(deposit), steps = [];
-		function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cost, min: min }); }
-		add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
-		add('Day 0', 'Open ' + r.name + ' from its DefiLlama listing, match the contract address against its docs, read what the strategy holds, and never sign an approval from a link sent in a DM', 0, 10);
-		add('Day 0', 'Read ' + r.name + "'s audits, withdrawal delay and what backs the position; stop here if there is no audit or exits can be paused", 0, 10);
-		if (kind.kyc) add('Day 0', 'Pass ' + r.name + "'s identity checks (1 to 3 days) with the wallet you will hold in", 0, kind.kyc);
-		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10);
-		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
-		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
-		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
-		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
-		add('Token day', 'If a token is announced: check eligibility on ' + r.name + "'s own site, claim to this wallet in one transaction, then sell or hold by your plan that day", gas, 15);
-		add('Each step', 'Log date, transaction hash, amount and dollar value in a sheet: a claim may ask the wallet to prove its history, and a drop is income in many places on the day it lands', 0, 10);
-		var bill = 0, min = 0;
-		for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }
-		// Capital charge: what the money would earn in T-bills, less what the position earns itself, plus
-		// the strategy's expected loss a year (contract, peg or first-loss risk); never below zero.
-		var rate = Math.max(0, S.tbill * 100 - kind.apr + kind.risk);
-		var capital = deposit * rate / 100 * hold / 365;
-		var net = drop - bill - capital, hours = min / 60, perHour = net / hours;
-		var verdict = perHour >= S.rate ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-		add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work, against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% of ' + money(v.implied) + ' x your ' + (share * 100).toPrecision(2) + '% of counted dollar-days). Net ' + money(net) + ', ' + money(perHour) + ' an hour: ' + verdict + '. Breaks even at a ' + (100 * (bill + capital) / (v.implied * share)).toPrecision(2) + '% drop share', bill + capital, 0);
-		return { kind: kind.label, chain: chain, deposit: deposit, hold: hold, counted: counted, share: share, drop: drop, bill: bill,
-			capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, steps: steps };
-	}
-
-	// The plan: the smallest deposit on the ladder that clears the hourly rate; else the cap if it nets
-	// anything; else the smallest, which loses least.
-	var LADDER = [1000, 2500, 5000, 10000, 25000, 50000, 100000];
-	function farmPlan(r, v, S) {
-		if (S.deposit) return planAt(r, v, S.deposit, S);
-		var plans = LADDER.map(function (d) { return planAt(r, v, d, S); });
-		for (var i = 0; i < plans.length; i++) if (plans[i].verdict === 'FARM') return plans[i];
-		var cap = plans[plans.length - 1];
-		return cap.net > 0 ? cap : plans[0];
-	}
-
-	function stepLine(s) {
-		return s.when + ': ' + s.text + (s.when === 'Budget' ? '' : ' (cost ' + money(s.cost) + ', ' + s.min + ' min)');
-	}
-
 	// ---- The tables plans read: gas by chain and one archetype per category.
 	// Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
 	var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
@@ -144,15 +150,15 @@
 	// Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit.
 	var KIND = {
 		vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)'],
-		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, "Mint {d} of {n}'s dollar on {c} with USDC at par, then stake it in {n}'s own staking contract", 'Unstake (mind the cooldown), redeem to USDC'],
-		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, "Mint or buy {d} of {n}'s yield token on {c} with USDC and hold it, not lent out", 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
+		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, 'Mint {d} of the {n} dollar on {c} with USDC at par, then stake it in the {n} staking contract', 'Unstake (mind the cooldown), redeem to USDC'],
+		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, 'Mint or buy {d} of the {n} yield token on {c} with USDC and hold it, not lent out', 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
 		lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply'],
 		cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral'],
-		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, "Add {d} to {n}'s deepest stable pool on {c} (swap half at 0.05%) and make one swap a week", 'Remove the liquidity, swap back to USDC'],
+		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, 'Add {d} to the deepest {n} stable pool on {c} (swap half at 0.05%) and make one swap a week', 'Remove the liquidity, swap back to USDC'],
 		perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin'],
 		restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it'],
 		chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route'],
-		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, "Deposit {d} as cover capital in {n}'s pool on {c} (you take first loss on the cover it sells)", 'Request withdrawal (cover pools lock for days), then claim'],
+		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, 'Deposit {d} as cover capital in the {n} pool on {c} (you take first loss on the cover it sells)', 'Request withdrawal (cover pools lock for days), then claim'],
 		gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock']
 	};
 	var KIND_OF = {};

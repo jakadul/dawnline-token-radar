@@ -123,6 +123,8 @@
 	}
 	function brier(p, y) { return mean(p.map(function (q, i) { return (q - y[i]) * (q - y[i]); })); }
 	function seeded(a) { return function () { a = (a + 0x6d2b79f5) >>> 0; var t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+	// Placebo: a number in -0.5..0.5 drawn from the slug alone. A test that let it in would be letting noise in.
+	function placebo(r) { var h = 0x811c9dc5; for (var i = 0; i < r.slug.length; i++) h = Math.imul(h ^ r.slug.charCodeAt(i), 0x01000193) >>> 0; return seeded(h)() - 0.5; }
 	// Walk-forward split: the first two thirds by listing day train, the later third tests.
 	function walk(rows) {
 		var dated = rows.filter(function (r) { return r.listed; }).sort(function (a, b) { return a.listed < b.listed ? -1 : a.listed > b.listed ? 1 : a.slug < b.slug ? -1 : 1; });
@@ -139,6 +141,7 @@
 		if (terms.indexOf('years') >= 0) x.push(f.ly);
 		if (terms.indexOf('chains') >= 0) x.push(f.lc);
 		if (terms.indexOf('growth') >= 0) x.push(f.g7);
+		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
 		if (terms.indexOf('cat') >= 0) cats.forEach(function (c) { x.push((r.category || '-') === c ? 1 : 0); });
 		return x;
 	}
@@ -179,6 +182,8 @@
 		if (kept.length && !(best.loo < size.loo && best.wf < size.wf)) {
 			kept = []; ladder.forEach(function (l, i) { if (i > 1) l.kept = 'tested, not kept'; });
 		}
+		var pl = score(kept.concat(['placebo']));
+		ladder.push({ term: '+ placebo, a random number', loo: pl.loo, wf: pl.wf, kept: gm(pl) < gm(best) * 0.99 ? 'placebo passed: suspect' : 'placebo, fails', placebo: true });
 		var b = fitOn(comps, M, kept, cats), j = 2, v = { b0: round(b[0], 5), size: round(b[1], 5) };
 		if (kept.indexOf('years') >= 0) v.years = round(b[j++], 5);
 		if (kept.indexOf('chains') >= 0) v.chains = round(b[j++], 5);
@@ -220,6 +225,7 @@
 		if (terms.indexOf('size') >= 0) x.push(f.lt);
 		if (terms.indexOf('growth') >= 0) x.push(f.g7);
 		if (terms.indexOf('catShare') >= 0) x.push(lg[r.category || '-'] || 0);
+		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
 		return x;
 	}
 	function oprobs(train, test, M, terms) {
@@ -229,15 +235,16 @@
 	}
 	function fitOdds(rows, M) {
 		var peers = rows.filter(function (r) { return ['comp', 'nocap', 'watch', 'early', 'offlist'].indexOf(r.group) >= 0; }), y = peers.map(has);
-		function cv(terms) { // ten-fold by position
+		function oof(terms) { // ten-fold by position: each peer's share from a fit that left its fold out
 			var p = [];
 			for (var k = 0; k < 10; k++) {
 				var test = [], idx = [];
 				peers.forEach(function (r, i) { if (i % 10 === k) { test.push(r); idx.push(i); } });
 				oprobs(peers.filter(function (_, i) { return i % 10 !== k; }), test, M, terms).forEach(function (q, t) { p[idx[t]] = q; });
 			}
-			return brier(p, y);
+			return p;
 		}
+		function cv(terms) { return brier(oof(terms), y); }
 		var w = walk(peers);
 		function wf(terms) { return brier(oprobs(w.train, w.test, M, terms), w.test.map(has)); }
 		var best = { cv: cv([]), wf: wf([]) }, kept = [];
@@ -247,12 +254,20 @@
 			ladder.push({ term: OLABEL[t], cv: s.cv, wf: s.wf, kept: ok ? 'kept' : 'tested, not kept' });
 			if (ok) { kept.push(t); best = s; }
 		});
+		var pt = kept.concat(['placebo']), pl = { cv: cv(pt), wf: wf(pt) };
+		ladder.push({ term: '+ placebo, a random number', cv: pl.cv, wf: pl.wf, kept: pl.cv < best.cv * 0.99 && pl.wf < best.wf * 0.99 ? 'placebo passed: suspect' : 'placebo, fails', placebo: true });
 		var lg = catLogits(peers), b = logistic(peers.map(function (r) { return odesign(r, M, kept, lg); }), y), j = 2;
 		var o = { b0: round(b[0], 5), age: round(b[1], 5) };
 		if (kept.indexOf('size') >= 0) o.size = round(b[j++], 5);
 		if (kept.indexOf('growth') >= 0) o.growth = round(b[j++], 5);
 		if (kept.indexOf('catShare') >= 0) o.catShare = round(b[j++], 5);
-		return { odds: o, catLogit: lg, ladder: ladder, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
+		// Calibration: peers in fifths by their held-out share, the share stated against the share that record a token.
+		var p = oof(kept), order = p.map(function (_, i) { return i; }).sort(function (a, b) { return p[a] - p[b] || a - b; }), calib = [];
+		for (var f = 0; f < 5; f++) {
+			var part = order.slice(Math.floor(f * order.length / 5), Math.floor((f + 1) * order.length / 5));
+			calib.push({ stated: round(mean(part.map(function (i) { return p[i]; })), 4), seen: round(mean(part.map(function (i) { return y[i]; })), 4), n: part.length });
+		}
+		return { odds: o, catLogit: lg, ladder: ladder, calib: calib, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
 	}
 
 	// fitAll(): the whole model from the snapshot's rows, the same object main.ts writes into data.js.

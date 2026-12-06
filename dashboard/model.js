@@ -68,39 +68,6 @@
 		};
 	}
 
-	// Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
-	var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
-		Base: 0.03, Arbitrum: 0.05, 'OP Mainnet': 0.04, Optimism: 0.04, Linea: 0.05, Ink: 0.03, Unichain: 0.03, Scroll: 0.05,
-		Mantle: 0.03, Sonic: 0.02, Hyperliquid: 0.01, 'Hyperliquid L1': 0.01, Sui: 0.01, Aptos: 0.01, TON: 0.03, Bittensor: 0.02,
-		Plasma: 0.01, Katana: 0.03, Monad: 0.02, Berachain: 0.03, Stellar: 0.01, Algorand: 0.01, Near: 0.01, Starknet: 0.05 };
-	function gasOf(chain) { return GAS[chain] === undefined ? 0.15 : GAS[chain]; }
-
-	// Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit.
-	var KIND = {
-		vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)'],
-		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, "Mint {d} of {n}'s dollar on {c} with USDC at par, then stake it in {n}'s own staking contract", 'Unstake (mind the cooldown), redeem to USDC'],
-		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, "Mint or buy {d} of {n}'s yield token on {c} with USDC and hold it, not lent out", 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
-		lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply'],
-		cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral'],
-		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, "Add {d} to {n}'s deepest stable pool on {c} (swap half at 0.05%) and make one swap a week", 'Remove the liquidity, swap back to USDC'],
-		perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin'],
-		restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it'],
-		chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route'],
-		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, "Deposit {d} as cover capital in {n}'s pool on {c} (you take first loss on the cover it sells)", 'Request withdrawal (cover pools lock for days), then claim'],
-		gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock']
-	};
-	var KIND_OF = {};
-	[['vault', 'Risk Curators|Onchain Capital Allocator|Yield Aggregator|Liquidity Manager|Options Vault|Leveraged Farming|Farm|Indexes'],
-		['synth', 'Yield|Basis Trading|Stablecoin Wrapper|Dual-Token Stablecoin|CeDeFi'], ['rwa', 'RWA'], ['lend', 'Lending|Uncollateralized Lending|Interest Rate Derivatives'],
-		['cdp', 'CDP|CDP Manager'], ['dex', 'Dexs'], ['perp', 'Derivatives|Prediction Market|OTC Marketplace'], ['cover', 'Insurance'], ['gov', 'Governance Incentives'],
-		['restake', 'Restaking|Collateral Markets|Staking Pool|Anchor BTC|Decentralized BTC'], ['chain', 'Chain|Payments|Privacy|Crypto Card Issuer']
-	].forEach(function (k) { k[1].split('|').forEach(function (c) { KIND_OF[c] = k[0]; }); });
-	function kindOf(cat) {
-		var k = KIND[KIND_OF[cat] || 'vault'];
-		return { label: k[0], apr: k[1], risk: k[2], kyc: k[3], inBps: k[4], outBps: k[5], txIn: k[6], txOut: k[7], enter: k[8], exit: k[9] };
-	}
-	function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
-
 	function money(x) {
 		var a = Math.abs(x), s = x < 0 ? '-$' : '$';
 		if (a >= 1e9) return s + (a / 1e9).toFixed(2) + 'B';
@@ -165,6 +132,40 @@
 	function stepLine(s) {
 		return s.when + ': ' + s.text + (s.when === 'Budget' ? '' : ' (cost ' + money(s.cost) + ', ' + s.min + ' min)');
 	}
+
+	// ---- The tables plans read: gas by chain and one archetype per category.
+	// Dollars per transaction by chain (Nov 2026 typical, stated assumptions); a chain not named costs 0.15.
+	var GAS = { Ethereum: 3.2, Bitcoin: 2.5, Tron: 1.1, BSC: 0.08, Solana: 0.01, Avalanche: 0.05, Polygon: 0.02,
+		Base: 0.03, Arbitrum: 0.05, 'OP Mainnet': 0.04, Optimism: 0.04, Linea: 0.05, Ink: 0.03, Unichain: 0.03, Scroll: 0.05,
+		Mantle: 0.03, Sonic: 0.02, Hyperliquid: 0.01, 'Hyperliquid L1': 0.01, Sui: 0.01, Aptos: 0.01, TON: 0.03, Bittensor: 0.02,
+		Plasma: 0.01, Katana: 0.03, Monad: 0.02, Berachain: 0.03, Stellar: 0.01, Algorand: 0.01, Near: 0.01, Starknet: 0.05 };
+	function gasOf(chain) { return GAS[chain] === undefined ? 0.15 : GAS[chain]; }
+
+	// Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit.
+	var KIND = {
+		vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)'],
+		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, "Mint {d} of {n}'s dollar on {c} with USDC at par, then stake it in {n}'s own staking contract", 'Unstake (mind the cooldown), redeem to USDC'],
+		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, "Mint or buy {d} of {n}'s yield token on {c} with USDC and hold it, not lent out", 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
+		lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply'],
+		cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral'],
+		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, "Add {d} to {n}'s deepest stable pool on {c} (swap half at 0.05%) and make one swap a week", 'Remove the liquidity, swap back to USDC'],
+		perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin'],
+		restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it'],
+		chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route'],
+		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, "Deposit {d} as cover capital in {n}'s pool on {c} (you take first loss on the cover it sells)", 'Request withdrawal (cover pools lock for days), then claim'],
+		gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock']
+	};
+	var KIND_OF = {};
+	[['vault', 'Risk Curators|Onchain Capital Allocator|Yield Aggregator|Liquidity Manager|Options Vault|Leveraged Farming|Farm|Indexes'],
+		['synth', 'Yield|Basis Trading|Stablecoin Wrapper|Dual-Token Stablecoin|CeDeFi'], ['rwa', 'RWA'], ['lend', 'Lending|Uncollateralized Lending|Interest Rate Derivatives'],
+		['cdp', 'CDP|CDP Manager'], ['dex', 'Dexs'], ['perp', 'Derivatives|Prediction Market|OTC Marketplace'], ['cover', 'Insurance'], ['gov', 'Governance Incentives'],
+		['restake', 'Restaking|Collateral Markets|Staking Pool|Anchor BTC|Decentralized BTC'], ['chain', 'Chain|Payments|Privacy|Crypto Card Issuer']
+	].forEach(function (k) { k[1].split('|').forEach(function (c) { KIND_OF[c] = k[0]; }); });
+	function kindOf(cat) {
+		var k = KIND[KIND_OF[cat] || 'vault'];
+		return { label: k[0], apr: k[1], risk: k[2], kyc: k[3], inBps: k[4], outBps: k[5], txIn: k[6], txOut: k[7], enter: k[8], exit: k[9] };
+	}
+	function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
 
 	var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, farmPlan: farmPlan, planAt: planAt,
 		stepLine: stepLine, money: money, cheapestChain: cheapestChain, gasOf: gasOf, KIND_OF: KIND_OF, LADDER: LADDER };

@@ -37,7 +37,7 @@
 				.sort(function (a, b) { return a[1] - b[1]; }).slice(0, 5).map(function (x) { return x[0]; });
 			return r;
 		}).sort(function (a, b) { return a.rank - b.rank; });
-		D.ev = { value: F.V.ladder, odds: F.O.ladder, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, screened: F.V.screened, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base };
+		D.ev = { value: F.V.ladder, odds: F.O.ladder, calib: F.O.calib, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, screened: F.V.screened, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base };
 		D.ledger = Object.keys(GROUPS).map(function (g) {
 			var mine = all.filter(function (r) { return r.group === g; }).sort(function (a, b) { return b.tvl - a.tvl; });
 			return { key: g, label: GROUPS[g], n: mine.length, top: mine.slice(0, 4).map(function (r) { return r.name; }) };
@@ -84,14 +84,14 @@
 		return '<span class="rng"><i style="left:' + x(v.p25) + '%;width:' + (x(v.p75) - x(v.p25)) + '%"></i><em style="left:' + x(v.implied) + '%"></em></span>';
 	}
 	function kpis() {
-		var e = D.ev, h = e.honesty, kept = function (l) { return l.filter(function (x) { return x.kept === 'kept'; }); };
+		var e = D.ev, h = e.honesty, kept = function (l) { return l.filter(function (x) { return x.kept === 'kept'; }); }, real = function (l) { return l.filter(function (x) { return !x.placebo; }).length; };
 		var lv = kept(e.value).pop(), lo = kept(e.odds).pop(), farm = rows.filter(function (x) { return x.p.verdict === 'FARM'; }).length;
 		return '<section class="kpis">' + [
 			['#f2618f', '1 · Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, V.watch + ' + ' + count(['early']) + ' under the $50M floor + ' + count(['offlist']) + ' off the list = ' + rows.length + ' ranked'],
 			['#ffb547', '2 · Value miss, unseen tokens', 'x' + lv.loo.toFixed(2) + ' · x' + lv.wf.toFixed(2), 'median miss, each token priced by a fit that left it out · on the ' + e.wfTest + ' latest-listed tokens priced by the older ones; flat multiple x' + e.value[0].loo.toFixed(2) + ' · x' + e.value[0].wf.toFixed(2)],
 			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'of real caps inside P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
 			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers, ' + e.tokens + ' record a token; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
-			['#b18cff', '2 · Terms kept by blind tests', kept(e.value).length + ' of ' + e.value.length + ' · ' + kept(e.odds).length + ' of ' + e.odds.length, 'value: the two blind misses together fall 1%+, and the set kept beats the size curve on both · odds: both Brier scores fall 1%+'],
+			['#b18cff', '2 · Terms kept by blind tests', kept(e.value).length + ' of ' + real(e.value) + ' · ' + kept(e.odds).length + ' of ' + real(e.odds), 'value: the two blind misses together fall 1%+, and the set kept beats the size curve on both · odds: both Brier scores fall 1%+ · a random placebo fails both'],
 			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk at a ' + pct(st.drop) + ' drop share, ' + st.hold + ' days held']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
 	}
@@ -111,11 +111,11 @@
 	}
 	function evidence() {
 		var e = D.ev, h = e.honesty, x2 = function (v) { return 'x' + v.toFixed(2); }, b3 = function (v) { return v.toFixed(3); };
-		var lad = function (l, a, k, f) { return mini(['Term, added in order', a, 'Walk-fwd', ''], l.map(function (x) { return tr([x.term, f(x[k]), f(x.wf), '<span class="' + (x.kept === 'kept' ? 'kept' : x.kept === 'baseline' ? 'base' : 'drop') + '">' + x.kept + '</span>'], x.kept === 'kept' ? 'k' : ''); })); };
+		var lad = function (l, a, k, f) { return mini(['Term, added in order', a, 'Walk-fwd', ''], l.map(function (x) { return tr([x.term, f(x[k]), f(x.wf), '<span class="' + (x.kept === 'kept' ? 'kept' : x.kept === 'baseline' || x.kept === 'placebo, fails' ? 'base' : 'drop') + '">' + x.kept + '</span>'], x.kept === 'kept' ? 'k' : ''); })); };
 		var hrow = function (l, k) { return tr([l, pct(h[k].loo), pct(h[k].wf)]); };
 		return '<section class="panel"><h3>Out-of-sample evidence <span class="fn">fitValue()</span> <span class="fn">fitOdds()</span></h3><div class="ev">' +
 			'<div><h4>Launch value: typical miss, ' + e.comps + ' traded tokens, Huber fit (' + e.screened + ' screened out: cap under 1% or over 100x TVL)</h4>' + lad(e.value, 'Left out', 'loo', x2) + '</div>' +
-			'<div><h4>Token odds: Brier score, ' + e.peers + ' peers</h4>' + lad(e.odds, 'Ten-fold', 'cv', b3) + '<p>Odds are the peers\' record (' + pct(e.base) + ' record a token), not a forecast that a token will launch.</p></div>' +
+			'<div><h4>Token odds: Brier score, ' + e.peers + ' peers</h4>' + lad(e.odds, 'Ten-fold', 'cv', b3) + '<p>Odds are the peers\' record (' + pct(e.base) + ' record a token), not a forecast that a token will launch.</p>' + mini(['Calibration, ten-fold fifths'].concat(e.calib.map(function (c, i) { return '' + (i + 1); })), [tr(['stated share'].concat(e.calib.map(function (c) { return pct(c.stated); }))), tr(['share that record a token'].concat(e.calib.map(function (c) { return pct(c.seen); })))]) + '</div>' +
 			'<div><h4>Is the printed range honest?</h4>' + mini(['Share of real caps', 'Left out', 'Walk-fwd'], [hrow('within x3 of the model', 'within3'), hrow('inside P25-P75, stated 50%', 'in50'), hrow('inside P10-P90, stated 80%', 'in80')]) +
 			'<p>Bootstrap s.e., 200 refits: size slope ' + M.value.size.toFixed(2) + ' ± ' + e.boot.size.toFixed(2) + ', level at $100M ±' + e.boot.level.toFixed(2) + ' log10. Huber loss: a miss past x3.16 counts linearly, so one mispriced token cannot tilt the curve.</p></div>' +
 			'<div><h4>Cap on TVL: traded (teal), board (amber)</h4>' + scatter(330, 170) + '</div></div></section>';

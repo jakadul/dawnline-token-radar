@@ -1,7 +1,7 @@
 """Take the dashboard's three screenshots from a built output directory (main.ts has run).
 
 Usage: python3 tools/shoot.py <output-dir> <screenshots-dir>
-The board is 1440 x 1440 CSS pixels, its fitted formulas and blind tests open. The detail and filtered views are a
+The board is 1440 x 1440 CSS pixels, its blind tests open. The detail and filtered views are a
 narrow screen, 667 x 837 CSS pixels at 1.2x (800 x 1004 pixels, the page's one-column layout), so their text stays
 readable when the image is shown small. Each is saved as JPEG at the highest quality that stays within 500 KB.
 Console errors fail the run, so a screenshot never shows a page whose script broke.

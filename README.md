@@ -15,9 +15,10 @@ Dawnline ranks the protocols in a sealed DefiLlama snapshot that record no token
 | `main.ts` | read the snapshot, write `board.json`, `data.js`, the dashboard and the dossier |
 | `lib/groups.ts` | the snapshot's types and parser, and each protocol's age |
 | `dashboard/refit.js` | the ledger groups, the value and odds fits and their held-out tests, shared by Node and the page |
+| `dashboard/stats.js` | the numerics under the fits: Huber and logistic fits, Cholesky solve, Brier score, the placebo and the walk-forward split |
 | `lib/board.ts` | ranked rows, the data the page reads, the gate's own checks |
 | `dashboard/model.js` | implied value and farm plan of one row, shared by Node and the page |
-| `dashboard/render.js` | the board, the fitted formulas and blind tests, the detail view, the filters and the farm portfolio |
+| `dashboard/render.js` | the board, the fitted formulas and their blind tests, the detail view (arithmetic, blind-priced peers, odds curve, net tables, what-ifs), the filters and the farm portfolio |
 | `dashboard/style.css` | the page's look |
 | `dashboard/svg.js` | the two charts: cap on TVL, and one protocol's launch odds by age |
 | `tools/shoot.py` | the three screenshots: the board at 1440 x 1440 with its blind tests open, the detail and filtered views on a narrow screen |

@@ -57,8 +57,13 @@ if (shots.length < 3) {
   process.exit(1);
 }
 
-// Written last: the scorer rebuilds the dossier from /output and compares bytes.
-writeFileSync(join(out, 'dossier.json'), buildDossier(out, { text_max_bytes: 65_536, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } }));
+// Written last: the scorer rebuilds the dossier from /output, compares bytes and refuses one over 1.5 MiB.
+const dossier = buildDossier(out, { text_max_bytes: 65_536, screenshots: { max: 4, max_bytes: 524_288 }, dashboard: { max_files: 400, max_bytes: 4_194_304 } });
+if (Buffer.byteLength(dossier) > 1_572_864) {
+  process.stderr.write(`dawnline: dossier.json would be ${Buffer.byteLength(dossier)} bytes, over the gate's 1.5 MiB; shoot smaller screenshots\n`);
+  process.exit(1);
+}
+writeFileSync(join(out, 'dossier.json'), dossier);
 
 const counts = Object.entries(groups).map(([g, n]) => `${g} ${n}`).join(', ');
 process.stdout.write(`dawnline: ${data.meta.protocols} protocols (${counts}); ${board.length} ranked, checksum ${data.checksum}\n`);

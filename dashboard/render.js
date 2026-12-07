@@ -6,13 +6,13 @@
 	var GROUPS = D.labels; // ledger group labels, written by main.ts
 	var COLORS = { watch: '#ffb547', early: '#7aa7ff', offlist: '#b18cff', comp: '#4fd6be', product: '#2f8f80', nocap: '#3a4466', bridge: '#6b4f8f', staked: '#8f4f6b', exchange: '#a3563f', versioned: '#4a5170' };
 	var LANE = { watch: 'Watchlist', early: 'Early', offlist: 'Off-list' };
-	var DEF = { view: 'board', slug: '', lane: 'all', verdict: 'all', q: '', cat: '', chain: '', sort: 'rank', dir: 1, deposit: 0, drop: 0.1, hold: 84, open: '', budget: 100000, tests: 0 };
+	var DEF = { view: 'board', slug: '', lane: 'all', verdict: 'all', q: '', cat: '', chain: '', sort: 'rank', dir: 1, deposit: 0, drop: 0.1, tbill: 0.04, hold: 84, open: '', budget: 100000, tests: 0 };
 	var st = Object.assign({}, DEF), rows = [];
 	function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
 	function pct(x) { return Math.round(x * 100) + '%'; }
 	function age(a) { return a === null ? 'n/a' : a < 365 ? a + ' d' : (a / 365).toFixed(1) + ' yr'; }
 	function chg(c) { return c === null ? '<span class="base">n/a</span>' : '<span class="' + (c >= 0 ? 'up">+' : 'dn">') + c.toFixed(1) + '%</span>'; }
-	function S(o) { return Object.assign({ dropShare: st.drop, tbill: 0.04, rate: 25, holdDays: st.hold, deposit: st.deposit }, o); }
+	function S(o) { return Object.assign({ dropShare: st.drop, tbill: st.tbill, rate: 25, holdDays: st.hold, deposit: st.deposit }, o); }
 	function sum(list, f) { return list.reduce(function (t, x) { return t + f(x); }, 0); }
 	function tr(cells, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + cells.join('</td><td>') + '</td></tr>'; }
 	function mini(head, body) { return '<table class="mini"><tr><th>' + head.join('</th><th>') + '</th></tr>' + body.join('') + '</table>'; }
@@ -48,6 +48,8 @@
 			var mine = all.filter(function (r) { return r.group === g; }).sort(function (a, b) { return b.tvl - a.tvl; });
 			return { key: g, label: GROUPS[g], n: mine.length, top: mine.slice(0, 4).map(function (r) { return r.name; }) };
 		});
+		var keys = Object.keys(GROUPS), byTvl = all.slice().sort(function (a, b) { return b.tvl - a.tvl; }); // each family's biggest by TVL: size never moves a protocol onto the board
+		D.biggest = [[0, 3], [3, 6], [6, 10]].map(function (k) { return byTvl.filter(function (r) { var i = keys.indexOf(r.group); return i >= k[0] && i < k[1]; }).slice(0, 3); });
 		D.meta.watchlist = D.meta.watchlist.length;
 		return { same: JSON.stringify(F.M) === JSON.stringify(D.M), ms: Date.now() - t0 };
 	}
@@ -107,7 +109,7 @@
 	function ledger() {
 		return '<section class="panel"><h3>Protocol accounting <span class="fn">groupOf()</span> · all ' + V.ledger + ' snapshot protocols, each in exactly one group: ' + V.ledger + ' = ' + [0, 1, 2].map(fsum).join(' + ') + '</h3><div class="ledger">' +
 			D.ledger.map(function (g) { return '<i title="' + g.label + '" style="width:' + g.n / V.ledger * 100 + '%;background:' + COLORS[g.key] + '"></i>'; }).join('') + '</div><div class="legend">' +
-			['No token yet, ranked', 'Token on record, not ranked', 'Set aside, never ranked'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b>' + (i > 1 ? ' <small>' + esc(g.top[0] || '') + '</small>' : '') + '</span>'; }).join(' + ') + '</p>'; }).join('') +
+			['No token yet, ranked', 'Token on record, not ranked', 'Set aside, never ranked'].map(function (f, i) { return '<p><b>' + f + ' ' + fsum(i) + '</b> = ' + fam(i).map(function (g) { return '<span><i style="background:' + COLORS[g.key] + '"></i>' + g.label.split(' · ')[1] + ' <b>' + g.n + '</b></span>'; }).join(' + ') + '<small> · ' + (i ? 'biggest kept off: ' : 'biggest ranked: ') + D.biggest[i].map(function (r) { return esc(r.name) + ' ' + money(r.tvl) + (i && r.symbol ? ' ' + esc(r.symbol) : ''); }).join(', ') + '</small></p>'; }).join('') +
 			'</div><div class="checks">' + [
 				[REFIT.same, 'refit here = main.ts (' + REFIT.ms + ' ms)'],
 				[V.same === V.n, 'board.json: ' + V.same + ' of ' + V.n + ' rows'],
@@ -163,7 +165,7 @@
 			chips('verdict', [['all', 'Any verdict'], ['FARM', 'Farm ' + n('verdict', 'FARM')], ['MARGINAL', 'Marginal ' + n('verdict', 'MARGINAL')], ['SKIP', 'Skip ' + n('verdict', 'SKIP')]]) +
 			'<input type="search" data-set="q" placeholder="Search name, category, chain" value="' + esc(st.q) + '">' + select('cat', 'All categories', Object.keys(cats).sort()) + select('chain', 'All chains', Object.keys(chains).sort()) +
 			'</div><div class="bar"><label>Deposit ' + select('deposit', 'plan picks', Dm.LADDER) + '</label><label>Drop share <input type="range" data-set="drop" min="0.02" max="0.3" step="0.01" value="' + st.drop + '"><b>' + pct(st.drop) + '</b></label>' +
-			'<label>Hold <input type="range" data-set="hold" min="14" max="182" step="7" value="' + st.hold + '"><b>' + st.hold + ' days</b></label><button data-act="reset">Reset</button><button data-act="csv">CSV</button>' +
+			'<label>Hold <input type="range" data-set="hold" min="14" max="182" step="7" value="' + st.hold + '"><b>' + st.hold + ' days</b></label><label>T-bill <input type="range" data-set="tbill" min="0" max="0.08" step="0.005" value="' + st.tbill + '"><b>' + (st.tbill * 100).toFixed(1) + '%</b></label><button data-act="reset">Reset</button><button data-act="csv">CSV</button>' +
 			'<span class="count">' + list.length + ' of ' + rows.length + ' rows · ' + money(sum(list, function (x) { return x.v.implied; })) + ' implied · sorted by ' + SORTN[st.sort] + (st.sort === 'name' ? (st.dir > 0 ? ', A to Z' : ', Z to A') : st.dir > 0 ? ', highest first' : ', lowest first') + '</span></div>';
 	}
 	function steps(p) {

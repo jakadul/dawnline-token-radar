@@ -7,7 +7,7 @@
 Dawnline ranks the protocols in a sealed DefiLlama snapshot that record no token yet, by an implied value fitted and tested on the snapshot itself, and gives each one a costed farm plan. Built by an AI agent for make.fun's "Build the best token launch radar" bounty, $1,325 in USDC.
 
 - **Value**: launch value (a Huber curve fitted on the 85 traded peers whose cap is within 1% to 100x of TVL: log market cap on log TVL with 7-day growth, chain count and a shrunk category effect, each term kept only if it lowers the leave-one-out and walk-forward misses together, and the set kept must beat the size curve on both; a random placebo term fails both tests; typical miss x2.54 left out, x2.29 walk-forward, against x4.03 and x4.18 for a flat multiple; 200 bootstrap refits give the slope and level their standard errors, and each row the P10-P90 of its rank across them) times launch odds (the chance a protocol with no token after its age records one within two years, from a logistic fit of which peers record a token by age, size, 7-day growth and category).
-- **Farm plans**: steps on the cheapest chain the protocol counts TVL on, each with its cost and time, a capital and risk charge, and a verdict at $25 an hour: FARM, MARGINAL or SKIP. Money is kept in cents and work billed in tenths of an hour, so every budget line multiplies out on screen.
+- **Farm plans**: steps on the cheapest chain the protocol counts TVL on, each with its cost and time (a costed transaction every week included), a capital and risk charge, and a verdict at $25 an hour: FARM, MARGINAL or SKIP. Money is kept in cents and work billed in tenths of an hour, so every budget line multiplies out on screen.
 - **Ledger**: all 758 protocols land in exactly one group; the page recomputes every row with the same `dashboard/model.js` that wrote `board.json` and shows whether they match.
 
 | File | Job |
@@ -21,7 +21,7 @@ Dawnline ranks the protocols in a sealed DefiLlama snapshot that record no token
 | `dashboard/render.js` | the board, the fitted formulas and their blind tests, the detail view (arithmetic, blind-priced peers, odds curve, net tables, what-ifs), the filters and the farm portfolio |
 | `dashboard/style.css` | the page's look |
 | `dashboard/svg.js` | the two charts: cap on TVL, and one protocol's launch odds by age |
-| `tools/shoot.py` | the three screenshots: the board at 1440 x 1440 with its blind tests open, the detail and filtered views on a narrow screen |
+| `tools/shoot.py` | the three screenshots: the board at 1440 x 1440 with its blind tests open, the detail view at 1147 x 1440 with every panel, the filtered view on a narrow screen |
 
 ## Run it
 

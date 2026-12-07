@@ -2,8 +2,8 @@
 // is recomputed from the snapshot's fields and fitted coefficients (no protocol is named in code).
 // Screen-to-code map:
 //   1-board: KPIs, the fitted formulas (refit.js fitValue/fitOdds), ledger (refit.js groupOf), the blind tests, the board (impliedValue, farmPlan)
-//   2-detail (HertzFlow): rank, implied value, verdict, the arithmetic (launchParts, tokenShare, launchOdds, impliedValue), its nearest
-//     traded peers priced blind; the page goes on with its plan, odds curve, net tables and what-ifs (render.js detail)
+//   2-detail (HertzFlow): rank, implied value, verdict, the arithmetic (launchParts, tokenShare, launchOdds, impliedValue), the whole
+//     plan (farmPlan), the odds curve, where it sits, net tables (planAt), what-ifs, its nearest traded peers priced blind (render.js detail)
 //   3-filtered: Early + FARM by net per hour, HertzFlow's costed, timed steps open (farmPlan, planAt)
 (function (root) {
 	'use strict';
@@ -100,7 +100,7 @@
 		if (kind.kyc) add('Day 0', 'Pass the ' + r.name + ' identity checks (1 to 3 days) with the wallet you will hold in', 0, kind.kyc);
 		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10);
 		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
-		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, check TVL against ' + money(r.tvl) + ' today, log your balance and any points ' + r.name + ' shows', 0, 6 * weeks);
+		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, ' + kind.weekly + ' from the same wallet so it shows steady use, check TVL against ' + money(r.tvl) + ' today and log your balance and any points ' + r.name + ' shows (' + money(gas) + ' a week)', gas * weeks, 6 * weeks);
 		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
 		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
 		add('Token day', 'If a token is announced: check eligibility on the ' + r.name + ' site, claim to this wallet in one transaction, then sell or hold by your plan that day', gas, 15);
@@ -151,19 +151,19 @@
 		Plasma: 0.01, Katana: 0.03, Monad: 0.02, Berachain: 0.03, Stellar: 0.01, Algorand: 0.01, Near: 0.01, Starknet: 0.05 };
 	function gasOf(chain) { return GAS[chain] === undefined ? 0.15 : GAS[chain]; }
 
-	// Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit.
+	// Archetypes: label, earns % a year, risk % a year, KYC minutes, fee bps in, out, transactions in, out, entry, exit, the weekly transaction.
 	var KIND = {
-		vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)'],
-		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, 'Mint {d} of the {n} dollar on {c} with USDC at par, then stake it in the {n} staking contract', 'Unstake (mind the cooldown), redeem to USDC'],
-		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, 'Mint or buy {d} of the {n} yield token on {c} with USDC and hold it, not lent out', 'Redeem at net asset value (queues take days) or sell under a 0.3% discount'],
-		lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply'],
-		cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral'],
-		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, 'Add {d} to the deepest {n} stable pool on {c} (swap half at 0.05%) and make one swap a week', 'Remove the liquidity, swap back to USDC'],
-		perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin'],
-		restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it'],
-		chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route'],
-		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, 'Deposit {d} as cover capital in the {n} pool on {c} (you take first loss on the cover it sells)', 'Request withdrawal (cover pools lock for days), then claim'],
-		gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock']
+		vault: ['Curated vault', 4, 1, 0, 0, 0, 2, 1, 'Approve and deposit {d} USDC into a vault {n} curates on {c}; its share token is your receipt', 'Redeem the vault shares (settles in minutes to a day)', 'make one $10 top-up of the vault'],
+		synth: ['Synthetic dollar', 5, 2, 0, 10, 10, 3, 2, 'Mint {d} of the {n} dollar on {c} with USDC at par, then stake it in the {n} staking contract', 'Unstake (mind the cooldown), redeem to USDC', 'make one $10 top-up of the stake'],
+		rwa: ['Tokenised asset', 4.5, 1, 45, 0, 30, 2, 1, 'Mint or buy {d} of the {n} yield token on {c} with USDC and hold it, not lent out', 'Redeem at net asset value (queues take days) or sell under a 0.3% discount', 'make one $10 top-up of the holding'],
+		lend: ['Supply and borrow', 3.5, 1, 0, 0, 0, 3, 3, 'Supply {d} USDC to {n} on {c}, borrow 30% of it in ETH and keep it in the wallet (health factor near 3)', 'Repay the borrow, withdraw the supply', 'make one $10 repay or top-up to hold the health factor'],
+		cdp: ['Mint against collateral', 0, 1.5, 0, 0, 5, 3, 3, 'Lock {d} of ETH or a stable in {n} on {c}, mint its stable at a 250% ratio and hold it', 'Repay the minted stable, unlock the collateral', 'make one $10 collateral top-up'],
+		dex: ['Liquidity and swaps', 3, 2.5, 0, 5, 5, 3, 2, 'Add {d} to the deepest {n} stable pool on {c} (swap half at 0.05%) and make one swap a week', 'Remove the liquidity, swap back to USDC', 'make the one swap'],
+		perp: ['Trade volume', 0, 3, 0, 25, 5, 2, 1, 'Deposit {d} USDC margin on {n} on {c}, run a hedged 1x position rolled weekly (about 0.25% in fees over the hold)', 'Close positions, withdraw the margin', 'roll the hedge once'],
+		restake: ['Restake', 2.5, 1.5, 0, 0, 0, 2, 2, 'Deposit {d} of the asset {n} accepts (ETH, BTC or its native coin) in its restaking vault on {c}', 'Queue the withdrawal (unbonding takes days), then claim it', 'make one $10 top-up of the vault'],
+		chain: ['Use the network', 0, 2, 0, 10, 10, 4, 2, 'Bridge {d} to {n} through its canonical route and keep it working in its largest native app', 'Bridge back through the same route', 'make one swap in its largest app'],
+		cover: ['Underwrite cover', 6, 5, 0, 0, 0, 2, 2, 'Deposit {d} as cover capital in the {n} pool on {c} (you take first loss on the cover it sells)', 'Request withdrawal (cover pools lock for days), then claim', 'make one $10 top-up of the cover capital'],
+		gov: ['Lock and vote', 0, 1, 0, 0, 0, 3, 2, 'Lock {d} of the asset {n} accepts on {c} and cast every weekly vote it offers', 'Unlock at the end of the lock', 'cast the weekly vote']
 	};
 	var KIND_OF = {};
 	[['vault', 'Risk Curators|Onchain Capital Allocator|Yield Aggregator|Liquidity Manager|Options Vault|Leveraged Farming|Farm|Indexes'],
@@ -173,7 +173,7 @@
 	].forEach(function (k) { k[1].split('|').forEach(function (c) { KIND_OF[c] = k[0]; }); });
 	function kindOf(cat) {
 		var k = KIND[KIND_OF[cat] || 'vault'];
-		return { label: k[0], apr: k[1], risk: k[2], kyc: k[3], inBps: k[4], outBps: k[5], txIn: k[6], txOut: k[7], enter: k[8], exit: k[9] };
+		return { label: k[0], apr: k[1], risk: k[2], kyc: k[3], inBps: k[4], outBps: k[5], txIn: k[6], txOut: k[7], enter: k[8], exit: k[9], weekly: k[10] };
 	}
 	function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
 

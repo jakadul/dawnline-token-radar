@@ -95,11 +95,11 @@
 		var lv = kept(e.value).pop(), lo = kept(e.odds).pop(), farm = rows.filter(function (x) { return x.p.verdict === 'FARM'; }).length;
 		return '<section class="kpis">' + [
 			['#f2618f', '1 · Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, '+ ' + count(['early']) + ' early, under $50M + ' + count(['offlist']) + ' off-list = ' + rows.length + ' ranked'],
-			['#ffb547', '2 · Blind value miss', 'x' + lv.loo.toFixed(2) + ' · x' + lv.wf.toFixed(2), 'left out · walk-forward on the ' + e.wfTest + ' latest; a flat multiple misses x' + e.value[0].loo.toFixed(2) + ' · x' + e.value[0].wf.toFixed(2)],
+			['#ffb547', '2 · Blind value miss', 'x' + lv.wf.toFixed(2) + ' · x' + lv.loo.toFixed(2), 'median miss walk-forward on the ' + e.wfTest + ' latest · left out; a flat multiple misses x' + e.value[0].wf.toFixed(2) + ' · x' + e.value[0].loo.toFixed(2)],
 			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'real caps in P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
-			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward, ' + e.peers + ' peers; base rate ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
+			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers: ' + pct(1 - lo.cv / e.odds[0].cv) + ' · ' + pct(1 - lo.wf / e.odds[0].wf) + ' under base rates ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
 			['#b18cff', '2 · Terms kept, blind tests', kept(e.value).length + ' of ' + real(e.value) + ' · ' + kept(e.odds).length + ' of ' + real(e.odds), 'value · odds, each cutting blind misses 1%+; a placebo fails both'],
-			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'net of gas, fees, capital and risk; ' + pct(st.drop) + ' drop share, ' + st.hold + ' days']
+			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'all ' + rows.length + ' rows carry a costed plan; these clear $25/h after gas, fees, capital and risk']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
 	}
 	function fam(i) { return D.ledger.slice([0, 3, 6][i], [3, 6, 10][i]); }

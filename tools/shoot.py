@@ -19,7 +19,7 @@ WIDE, DETAIL, NARROW = (1440, 1440, 1), (1200, 1507, 0.9558), (667, 837, 1.2)
 VIEWS = [
     ('1-board.jpg', '#board?tests=1', None, WIDE, 470_000),
     ('2-detail.jpg', '#p/hertzflow', '.head', DETAIL, 330_000),
-    ('3-filtered.jpg', '#board?lane=early&verdict=FARM&sort=hour&open=hertzflow', '.panel:has(>.board)', NARROW, 240_000),
+    ('3-filtered.jpg', '#board?lane=early&verdict=FARM&sort=hour&open=monolith-market', '.panel:has(>.board)', NARROW, 240_000),
 ]
 os.makedirs(dest, exist_ok=True)
 errors = []

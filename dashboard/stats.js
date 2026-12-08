@@ -3,8 +3,20 @@
 (function (root) {
 	'use strict';
 	function brier(p, y) { return mean(p.map(function (q, i) { return (q - y[i]) * (q - y[i]); })); }
-	// Placebo: a number in -0.5..0.5 drawn from the slug alone. A test that let it in would be letting noise in.
-	function placebo(r) { var h = 0x811c9dc5; for (var i = 0; i < r.slug.length; i++) h = Math.imul(h ^ r.slug.charCodeAt(i), 0x01000193) >>> 0; return seeded(h)() - 0.5; }
+	// AUC: the chance a peer that records a token is given a higher share than one that does not (ties count half),
+	// from the rank sum of the shares, tied shares sharing their mean rank.
+	function auc(p, y) {
+		var o = p.map(function (_, i) { return i; }).sort(function (a, b) { return p[a] - p[b]; }), rank = [], pos = 0, sum = 0;
+		for (var i = 0; i < o.length;) {
+			var j = i; while (j < o.length && p[o[j]] === p[o[i]]) j++;
+			for (var k = i; k < j; k++) rank[o[k]] = (i + j + 1) / 2;
+			i = j;
+		}
+		y.forEach(function (v, i) { if (v) { pos++; sum += rank[i]; } });
+		return (sum - pos * (pos + 1) / 2) / (pos * (y.length - pos));
+	}
+	// Placebo: a number in -0.5..0.5 drawn from the slug alone, draw k of many. A test that let it in would be letting noise in.
+	function placebo(r, k) { var h = 0x811c9dc5; for (var i = 0; i < r.slug.length; i++) h = Math.imul(h ^ r.slug.charCodeAt(i), 0x01000193) >>> 0; return seeded((h ^ Math.imul(k || 0, 0x9e3779b9)) >>> 0)() - 0.5; }
 	function seeded(a) { return function () { a = (a + 0x6d2b79f5) >>> 0; var t = Math.imul(a ^ (a >>> 15), a | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 	// Walk-forward split: the first two thirds by listing day train, the later third tests.
 	function walk(rows) {
@@ -112,6 +124,6 @@
 		return x;
 	}
 
-	var api = { mean: mean, quantile: quantile, dot: dot, round: round, solve: solve, normal: normal, chol: chol, robust: robust, sig: sig, logistic: logistic, brier: brier, seeded: seeded, placebo: placebo, walk: walk };
+	var api = { mean: mean, quantile: quantile, dot: dot, round: round, solve: solve, normal: normal, chol: chol, robust: robust, sig: sig, logistic: logistic, brier: brier, auc: auc, seeded: seeded, placebo: placebo, walk: walk };
 	if (typeof module === 'object' && module.exports) module.exports = api; else root.DawnStats = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

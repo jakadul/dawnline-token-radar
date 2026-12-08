@@ -4,7 +4,7 @@
 //   1-board: KPIs, the fitted formulas (refit.js fitValue/fitOdds), ledger (refit.js groupOf), the blind tests, the board (impliedValue, farmPlan)
 //   2-detail (HertzFlow): rank, implied value, verdict, the arithmetic (launchParts, tokenShare, launchOdds, impliedValue), the whole
 //     plan (farmPlan), the odds curve, where it sits, net tables (planAt), what-ifs, its nearest traded peers priced blind (render.js detail)
-//   3-filtered: Early + FARM by net per hour, HertzFlow's costed, timed steps open (farmPlan, planAt)
+//   3-filtered: Early + FARM by net per hour, the top row's (Monolith Market) costed, timed steps open (farmPlan, planAt)
 (function (root) {
 	'use strict';
 	var LN10 = Math.LN10;

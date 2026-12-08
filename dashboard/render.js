@@ -45,7 +45,7 @@
 			D.rows.map(function (r, i) { return [Dm.impliedValue(r, m).implied, i]; }).sort(function (a, b) { return b[0] - a[0]; }).forEach(function (x, k) { ranks[x[1]].push(k + 1); });
 		});
 		D.rows.forEach(function (r, i) { var k = ranks[i].sort(function (a, b) { return a - b; }); r.spread = k[19] + '-' + k[179]; });
-		D.ev = { value: F.V.ladder, odds: F.O.ladder, calib: F.O.calib, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, screened: F.V.screened, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base };
+		D.ev = { value: F.V.ladder, odds: F.O.ladder, calib: F.O.calib, honesty: F.V.honesty, boot: F.V.boot, comps: F.V.n, screened: F.V.screened, wfTest: F.V.wfTest, peers: F.O.n, tokens: F.O.tokens, base: F.O.base, auc: F.O.auc };
 		D.ledger = Object.keys(GROUPS).map(function (g) {
 			var mine = all.filter(function (r) { return r.group === g; }).sort(function (a, b) { return b.tvl - a.tvl; });
 			return { key: g, label: GROUPS[g], n: mine.length, top: mine.slice(0, 4).map(function (r) { return r.name; }) };
@@ -101,7 +101,7 @@
 			['#f2618f', '1 · Watchlist ranked', V.watch + ' / ' + D.meta.watchlist, '+ ' + count(['early']) + ' early, under $50M + ' + count(['offlist']) + ' off-list = ' + rows.length + ' ranked'],
 			['#ffb547', '2 · Blind value miss', 'x' + lv.wf.toFixed(2), 'median miss walk-forward on the ' + e.wfTest + ' latest, x' + lv.loo.toFixed(2) + ' left out; a flat multiple: x' + e.value[0].wf.toFixed(2)],
 			['#ff7a59', '2 · Is the range honest?', pct(h.in50.loo) + ' · ' + pct(h.in80.loo), 'real caps in P25-P75 · P10-P90 left out (stated 50% · 80%); walk-forward ' + pct(h.in50.wf) + ' · ' + pct(h.in80.wf)],
-			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers: ' + pct(1 - lo.cv / e.odds[0].cv) + ' · ' + pct(1 - lo.wf / e.odds[0].wf) + ' under base rates ' + e.odds[0].cv.toFixed(3) + ' · ' + e.odds[0].wf.toFixed(3)],
+			['#7aa7ff', '2 · Token odds, Brier', lo.cv.toFixed(3) + ' · ' + lo.wf.toFixed(3), 'ten-fold · walk-forward on ' + e.peers + ' peers: ' + pct(1 - lo.cv / e.odds[0].cv) + ' · ' + pct(1 - lo.wf / e.odds[0].wf) + ' under base rates; AUC ' + e.auc.cv.toFixed(2) + ' · ' + e.auc.wf.toFixed(2)],
 			['#b18cff', '2 · Terms kept, blind tests', kept(e.value).length + ' of ' + real(e.value) + ' · ' + kept(e.odds).length + ' of ' + real(e.odds), 'value · odds, each cutting blind misses 1%+; a placebo fails both'],
 			['#4fd6be', '3 · Worth farming at $25/h', farm + ' <small>of ' + rows.length + '</small>', 'all ' + rows.length + ' rows carry a costed plan; these clear $25/h after gas, fees, capital and risk']
 		].map(function (c) { return '<div class="kpi" style="--c:' + c[0] + '"><span>' + c[1] + '</span><b>' + c[2] + '</b><p>' + c[3] + '</p></div>'; }).join('') + '</section>';
@@ -128,7 +128,7 @@
 		if (!st.tests) return '<section class="panel fold" id="tests">' + head + '<span class="note">each term left out and walked forward, a random placebo, the odds calibrated in fifths, the printed range checked on real caps</span><button data-set="tests" data-val="1">Show ▾</button></section>';
 		return '<section class="panel" id="tests"><div class="fold">' + head + '<span class="note"></span><button data-set="tests" data-val="0">Hide ▴</button></div>' + '<div class="ev">' +
 			'<div><h4>Launch value: typical miss, ' + e.comps + ' traded tokens, Huber fit</h4>' + lad(e.value, 'Left out', 'loo', x2) + '</div>' +
-			'<div><h4>Token odds: Brier score, ' + e.peers + ' peers</h4>' + lad(e.odds, 'Ten-fold', 'cv', b3) + '<p>Odds: the peers\' record (' + pct(e.base) + ' record a token), not a forecast.</p>' + mini(['Calibration, ten-fold fifths'].concat(e.calib.map(function (c, i) { return '' + (i + 1); })), [tr(['stated share'].concat(e.calib.map(function (c) { return pct(c.stated); }))), tr(['share that record a token'].concat(e.calib.map(function (c) { return pct(c.seen); })))]) + '</div>' +
+			'<div><h4>Token odds: Brier score, ' + e.peers + ' peers · AUC ' + e.auc.cv.toFixed(2) + ' · ' + e.auc.wf.toFixed(2) + '</h4>' + lad(e.odds, 'Ten-fold', 'cv', b3) + '<p>Odds: the peers\' record (' + pct(e.base) + ' record a token), not a forecast.' + (M.odds.kin ? ' Name kin is fitted so a brand\'s products do not bend the age curve, then held at 0: the board prices a token of its own.' : '') + '</p>' + mini(['Calibration, ten-fold fifths'].concat(e.calib.map(function (c, i) { return '' + (i + 1); })), [tr(['stated share'].concat(e.calib.map(function (c) { return pct(c.stated); }))), tr(['share that record a token'].concat(e.calib.map(function (c) { return pct(c.seen); })))]) + '</div>' +
 			'<div><h4>Is the printed range honest?</h4>' + mini(['Share of real caps', 'Left out', 'Walk-fwd'], [hrow('within x3 of the model', 'within3'), hrow('in P25-P75, stated 50%', 'in50'), hrow('in P10-P90, stated 80%', 'in80')]) +
 			'<p>' + e.screened + ' priced tokens screened out (cap under 1% or over 100x TVL). Bootstrap s.e., 200 refits: size slope ' + M.value.size.toFixed(2) + ' ± ' + e.boot.size.toFixed(2) + ', level ±' + e.boot.level.toFixed(2) + ' log10. Huber loss: a miss past x3.16 counts linearly.</p></div>' +
 			'<div><h4>Cap on TVL: traded (teal), board (amber)</h4>' + scatter(280, 170) + '</div></div></section>';
@@ -141,7 +141,7 @@
 	function formulas() {
 		var v = M.value, o = M.odds, t = function (x, s) { return x ? (x < 0 ? ' - ' : ' + ') + Math.abs(x).toFixed(5) + s : ''; };
 		return '<p class="fml"><b>Launch value</b>, a Huber line on ' + D.comps.length + ' traded tokens: log10 cap = ' + v.b0.toFixed(5) + t(v.size, ' log10(TVL a week on)') + t(v.years, ' ln(years + 0.25)') + t(v.chains, ' log10(chains)') + t(v.growth, ' x 7-day growth') + (v.cat ? ' + category effect (ridge-shrunk, ' + Object.keys(v.cat).length + ' categories)' : '') +
-			'. <b>Launch odds</b>, from the share of ' + D.ev.peers + ' peers like it that record a token: F(age) = 1 / (1 + e^-z), z = ' + o.b0.toFixed(5) + t(o.age, ' ln(years + 0.25)') + t(o.size, ' log10(TVL a week on)') + t(o.growth, ' x 7-day growth') + t(o.catShare, ' x category logit') + '; odds = (F(age + ' + M.horizonYears + ') - F(age)) / (1 - F(age)). 7-day growth = change / 100, held within ±50%; TVL a week on = TVL x (1 + its 7-day change net of the market), held within ±25%. No protocol is named in the code.</p>';
+			'. <b>Launch odds</b>, from the share of ' + D.ev.peers + ' peers like it that record a token: F(age) = 1 / (1 + e^-z), z = ' + o.b0.toFixed(5) + t(o.age, ' ln(years + 0.25)') + t(o.size, ' log10(TVL a week on)') + t(o.growth, ' x 7-day growth') + t(o.catShare, ' x category logit') + (o.kin ? ' [' + t(o.kin, ' x name kin').slice(1) + ', held at 0 on the board]' : '') + '; odds = (F(age + ' + M.horizonYears + ') - F(age)) / (1 - F(age)). 7-day growth = change / 100, held within ±50%; TVL a week on = TVL x (1 + its 7-day change net of the market), held within ±25%. No protocol is named in the code.</p>';
 	}
 
 	// The board: filters, sort, and a row that opens its plan.

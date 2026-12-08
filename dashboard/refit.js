@@ -3,17 +3,25 @@
 (function (root) {
 	'use strict';
 	var node = typeof module === 'object' && module.exports, Dm = node ? require('./model.js') : root.Dawn, St = node ? require('./stats.js') : root.DawnStats; // stats.js: the numerics
-	var mean = St.mean, quantile = St.quantile, dot = St.dot, round = St.round, robust = St.robust, sig = St.sig, logistic = St.logistic, brier = St.brier, seeded = St.seeded, placebo = St.placebo, walk = St.walk;
+	var mean = St.mean, quantile = St.quantile, dot = St.dot, round = St.round, robust = St.robust, sig = St.sig, logistic = St.logistic, brier = St.brier, auc = St.auc, seeded = St.seeded, placebo = St.placebo, walk = St.walk;
 
 	// ---- Launch value
 	var TERMS = ['years', 'chains', 'growth', 'cat'], CAT_PEN = 6;
+	// The placebo is tested as 9 random draws, and the ladder prints their median: one draw can clear the 1% bar by luck.
+	var PLACEBOS = 9;
+	function noise(r, terms, x) { terms.forEach(function (t) { if (t.indexOf('placebo:') === 0) x.push(placebo(r, +t.slice(8))); }); }
+	function placebos(score, keys) {
+		for (var k = 0, d = []; k < PLACEBOS; k++) d.push(score('placebo:' + k));
+		var m = {}; keys.forEach(function (key) { m[key] = quantile(d.map(function (s) { return s[key]; }), 0.5); });
+		return { median: m, draws: d };
+	}
 	var LABEL = { years: '+ years listed, log', chains: '+ chain count, log', growth: '+ 7-day growth', cat: '+ category, ridge ' + CAT_PEN };
 	function design(r, M, terms, cats) {
 		var f = Dm.features(r, M), x = [1, f.lt];
 		if (terms.indexOf('years') >= 0) x.push(f.ly);
 		if (terms.indexOf('chains') >= 0) x.push(f.lc);
 		if (terms.indexOf('growth') >= 0) x.push(f.g7);
-		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
+		noise(r, terms, x);
 		if (terms.indexOf('cat') >= 0) cats.forEach(function (c) { x.push((r.category || '-') === c ? 1 : 0); });
 		return x;
 	}
@@ -39,8 +47,8 @@
 		if (kept.length && !(best.loo < size.loo && best.wf < size.wf)) {
 			kept = []; ladder.forEach(function (l, i) { if (i > 1) l.kept = 'tested, not kept'; });
 		}
-		var pl = score(kept.concat(['placebo']));
-		ladder.push({ term: '+ placebo, random', loo: pl.loo, wf: pl.wf, kept: gm(pl) < gm(best) * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
+		var pd = placebos(function (t) { return score(kept.concat([t])); }, ['loo', 'wf']), pl = pd.median, pass = function (s) { return gm(s) < gm(best) * 0.99; };
+		ladder.push({ term: '+ placebo, ' + PLACEBOS + ' draws', loo: pl.loo, wf: pl.wf, kept: pass(pl) ? 'passed: suspect' : 'fails, as it must', placebo: true, passed: pd.draws.filter(pass).length });
 		// coef(): a fitted vector as the named terms model.js reads.
 		var coef = function (b) {
 			var j = 2, v = { b0: round(b[0], 5), size: round(b[1], 5) };
@@ -82,9 +90,14 @@
 	function inside(x, lo, hi) { return x.filter(function (v) { return v >= lo && v <= hi; }).length / Math.max(1, x.length); }
 
 	// ---- Token odds
-	var OTERMS = ['size', 'growth', 'catShare'];
-	var OLABEL = { size: '+ size, log TVL', growth: '+ 7-day growth', catShare: '+ category share, shrunk' };
+	var OTERMS = ['size', 'growth', 'catShare', 'kin'];
+	var OLABEL = { size: '+ size, log TVL', growth: '+ 7-day growth', catShare: '+ category share, shrunk', kin: '+ name kin records a token' };
 	function has(r) { return r.symbol !== null ? 1 : 0; }
+	// Kin: another peer whose name opens with the same word (3+ letters) records a token, as a brand's products
+	// share the brand's token. The fit reads it so the age curve is not bent by them; the board holds it at 0,
+	// pricing a token of a protocol's own.
+	function word(r) { var w = (r.name.toLowerCase().match(/[a-z0-9]+/) || [''])[0]; return w.length > 2 ? w : ''; }
+	function kinCounts(rows) { var n = {}; rows.forEach(function (r) { if (has(r) && word(r)) n[word(r)] = (n[word(r)] || 0) + 1; }); return n; }
 	function catLogits(rows) { // each category's token share, shrunk toward the base rate with 10 peers' weight
 		var base = mean(rows.map(has)), by = {}, out = {};
 		rows.forEach(function (r) { var c = r.category || '-'; (by[c] = by[c] || []).push(has(r)); });
@@ -94,18 +107,19 @@
 		});
 		return out;
 	}
-	function odesign(r, M, terms, lg) {
+	function odesign(r, M, terms, lg, kn, own) { // own: r is in the fit, so its own token is not its kin's
 		var f = Dm.features(r, M), x = [1, Math.log(f.years + 0.25)];
 		if (terms.indexOf('size') >= 0) x.push(f.lt);
 		if (terms.indexOf('growth') >= 0) x.push(f.g7);
 		if (terms.indexOf('catShare') >= 0) x.push(lg[r.category || '-'] || 0);
-		if (terms.indexOf('placebo') >= 0) x.push(placebo(r));
+		if (terms.indexOf('kin') >= 0) x.push((kn[word(r)] || 0) - (own ? has(r) : 0) > 0 ? 1 : 0);
+		noise(r, terms, x);
 		return x;
 	}
 	function oprobs(train, test, M, terms) {
 		if (terms === null) { var m = mean(train.map(has)); return test.map(function () { return m; }); }
-		var lg = catLogits(train), b = logistic(train.map(function (r) { return odesign(r, M, terms, lg); }), train.map(has));
-		return test.map(function (r) { return sig(dot(odesign(r, M, terms, lg), b)); });
+		var lg = catLogits(train), kn = kinCounts(train), b = logistic(train.map(function (r) { return odesign(r, M, terms, lg, kn, true); }), train.map(has));
+		return test.map(function (r) { return sig(dot(odesign(r, M, terms, lg, kn, false), b)); });
 	}
 	function fitOdds(rows, M) {
 		var peers = rows.filter(function (r) { return ['comp', 'nocap', 'watch', 'early', 'offlist'].indexOf(r.group) >= 0; }), y = peers.map(has);
@@ -128,20 +142,22 @@
 			ladder.push({ term: OLABEL[t], cv: s.cv, wf: s.wf, kept: ok ? 'kept' : 'tested, not kept' });
 			if (ok) { kept.push(t); best = s; }
 		});
-		var pt = kept.concat(['placebo']), pl = { cv: cv(pt), wf: wf(pt) };
-		ladder.push({ term: '+ placebo, random', cv: pl.cv, wf: pl.wf, kept: pl.cv < best.cv * 0.99 && pl.wf < best.wf * 0.99 ? 'passed: suspect' : 'fails, as it must', placebo: true });
-		var lg = catLogits(peers), b = logistic(peers.map(function (r) { return odesign(r, M, kept, lg); }), y), j = 2;
+		var pd = placebos(function (t) { var pt = kept.concat([t]); return { cv: cv(pt), wf: wf(pt) }; }, ['cv', 'wf']), pl = pd.median, pass = function (s) { return s.cv < best.cv * 0.99 && s.wf < best.wf * 0.99; };
+		ladder.push({ term: '+ placebo, ' + PLACEBOS + ' draws', cv: pl.cv, wf: pl.wf, kept: pass(pl) ? 'passed: suspect' : 'fails, as it must', placebo: true, passed: pd.draws.filter(pass).length });
+		var lg = catLogits(peers), kn = kinCounts(peers), b = logistic(peers.map(function (r) { return odesign(r, M, kept, lg, kn, true); }), y), j = 2;
 		var o = { b0: round(b[0], 5), age: round(b[1], 5) };
 		if (kept.indexOf('size') >= 0) o.size = round(b[j++], 5);
 		if (kept.indexOf('growth') >= 0) o.growth = round(b[j++], 5);
 		if (kept.indexOf('catShare') >= 0) o.catShare = round(b[j++], 5);
+		if (kept.indexOf('kin') >= 0) o.kin = round(b[j++], 5); // fitted, then held at 0 on the board (model.js reads no kin)
 		// Calibration: peers in fifths by their held-out share, the share stated against the share that record a token.
 		var p = oof(kept), order = p.map(function (_, i) { return i; }).sort(function (a, b) { return p[a] - p[b] || a - b; }), calib = [];
 		for (var f = 0; f < 5; f++) {
 			var part = order.slice(Math.floor(f * order.length / 5), Math.floor((f + 1) * order.length / 5));
 			calib.push({ stated: round(mean(part.map(function (i) { return p[i]; })), 4), seen: round(mean(part.map(function (i) { return y[i]; })), 4), n: part.length });
 		}
-		return { odds: o, catLogit: lg, ladder: ladder, calib: calib, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
+		var auc2 = { cv: round(auc(p, y), 3), wf: round(auc(oprobs(w.train, w.test, M, kept), w.test.map(has)), 3) };
+		return { odds: o, catLogit: lg, ladder: ladder, calib: calib, auc: auc2, n: peers.length, tokens: y.filter(Boolean).length, base: round(mean(y), 4) };
 	}
 
 	// fitAll(): the whole model from the snapshot's rows, the same object main.ts writes into data.js.

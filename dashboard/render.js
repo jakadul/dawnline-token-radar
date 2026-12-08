@@ -17,6 +17,8 @@
 	function tr(cells, cls) { return '<tr' + (cls ? ' class="' + cls + '"' : '') + '><td>' + cells.join('</td><td>') + '</td></tr>'; }
 	function mini(head, body) { return '<table class="mini"><tr><th>' + head.join('</th><th>') + '</th></tr>' + body.join('') + '</table>'; }
 	function vd(p) { return '<span class="vd v-' + p.verdict + '">' + p.verdict + '</span>'; }
+	function sm(x) { return (x < 0 ? '-' : '+') + money(Math.abs(x)); }
+	function sp(x) { return '<small class="sp ' + (x < 0 ? 'dn' : 'up') + '">' + sm(x) + '</small>'; } // an input's share of the implied value, valueSplit()
 
 	function refit() { // rebuild the rows from the snapshot fields, file each by groupOf and fit both models here
 		var watch = {}, t0 = Date.now(), at = {}, words = {};
@@ -66,7 +68,7 @@
 	}
 	var V = verify();
 
-	function compute() { rows = D.rows.map(function (r) { var v = Dm.impliedValue(r, M); return { r: r, v: v, p: Dm.farmPlan(r, v, S()) }; }); }
+	function compute() { rows = D.rows.map(function (r) { var v = Dm.impliedValue(r, M); r.split = r.split || Dm.valueSplit(r, M); return { r: r, v: v, p: Dm.farmPlan(r, v, S()) }; }); }
 
 	function readHash() {
 		var q = location.hash.slice(1).split('?'), path = q[0].split('/');
@@ -182,16 +184,20 @@
 			var r = x.r, v = x.v, p = x.p, open = st.open === r.slug;
 			var c = function (k, html, cls) { var on = st.sort === k || (k === 'implied' && st.sort === 'rank'); return '<td class="' + (cls || '') + (on ? ' on' : '') + '">' + html + '</td>'; };
 			return '<tr class="row" data-open="' + esc(r.slug) + '">' + c('rank', r.rank, 'rk') +
-				c('name', '<b>' + esc(r.name) + '</b>' + tag(r) + '<small>' + esc(r.category || 'no category') + ' · ' + esc(r.chains[0] || '') + (r.chains.length > 1 ? ' +' + (r.chains.length - 1) : '') + '</small>', 'l name') +
+				c('name', '<b>' + esc(r.name) + '</b>' + tag(r) + '<small>' + esc(r.category || 'no category') + ' · ' + esc(r.chains[0] || '') + (r.chains.length > 1 ? ' +' + (r.chains.length - 1) : '') + ' <span class="wide ' + (r.split.rest < 0 ? 'dn' : 'up') + '">' + sm(r.split.rest) + '</span></small>', 'l name') +
 				c('implied', '<b>' + money(v.implied) + '</b><small>P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + '</small>', 'iv') + c('launch', money(v.launch)) +
-				c('odds', pct(v.odds) + '<span class="odds"><i style="width:' + v.odds * 100 + '%"></i></span>') + c('tvl', money(r.tvl)) + c('c7', chg(r.c7)) + c('age', age(r.age)) +
+				c('odds', pct(v.odds) + '<span class="odds"><i style="width:' + v.odds * 100 + '%"></i></span>') + c('tvl', money(r.tvl) + sp(r.split.tvl)) + c('c7', chg(r.c7) + sp(r.split.c7)) + c('age', age(r.age) + sp(r.split.age)) +
 				c('net', vd(p) + ' ' + money(p.net) + '<small>' + money(p.drop) + ' drop - ' + money(p.bill + p.capital) + ' cost</small>', 'iv') + c('hour', money(p.perHour)) +
 				'<td class="l plan">' + (p.steps.length - 1) + ' steps · ' + p.hours.toFixed(1) + ' h · ' + money(p.deposit) + (open ? ' ▴' : ' ▾') + '<small>' + p.kind + ' on ' + esc(p.chain) + '</small></td></tr>' +
 				(open ? '<tr class="open"><td colspan="11">' + steps(p) + '</td></tr>' : '');
 		}).join('');
-		return '<section class="panel"><h3>The board <span class="fn">impliedValue()</span> <span class="fn">farmPlan()</span><span class="wide"> · click a row for its plan, its name for the detail view</span></h3>' + (st.verdict === 'FARM' ? '' : best(top)) + controls(list) + (st.verdict === 'FARM' ? portfolio(list) : '') +
+		return '<section class="panel"><h3>The board <span class="fn">impliedValue()</span> <span class="fn">farmPlan()</span><span class="wide"> · click a row for its plan, its name for the detail view</span></h3>' + (st.verdict === 'FARM' ? '' : best(top)) + controls(list) + (st.verdict === 'FARM' ? portfolio(list) : '') + splitNote() +
 			'<table class="board"><tr>' + th('rank', '#') + th('name', 'Protocol').replace('<th', '<th class="l"') + th('implied', 'Implied value<span class="wide"> · P25-P75</span>') + th('launch', '= Launch<br>value') + th('odds', '× Launch<br>odds') +
 			th('tvl', 'TVL') + th('c7', '7d') + th('age', 'No token<br>for') + th('net', 'Verdict · net') + th('hour', 'Net /<br>hour') + '<th class="l">Farm plan</th></tr>' + body + '</table></section>';
+	}
+	function splitNote() { // valueSplit()'s legend for the signed figures under each row's inputs
+		var s = rows[0].r.split;
+		return '<p class="note split wide"><span class="fn">valueSplit()</span> The signed figure under each row\'s category, TVL, 7d and no-token age is what that input adds to its implied value against the median ranked protocol (' + money(s.median) + ': ' + money(M.medianTvl) + ' TVL, the market\'s week, ' + M.medianYears.toFixed(1) + ' yr with no token, one chain, no category effect), a Shapley split: they sum to the value.</p>';
 	}
 	// Best plans: the five FARM rows that pay most per hour, and why the value leaders mostly do not.
 	function best(top) {
@@ -202,8 +208,9 @@
 	}
 	// csv(): the rows on screen, filtered and sorted, as a file.
 	function csv() {
-		var a = document.createElement('a'), l = [['rank', 'protocol', 'implied_usd', 'launch_usd', 'odds', 'tvl_usd', 'change_7d_pct', 'no_token_days', 'verdict', 'deposit_usd', 'net_usd', 'net_per_hour']].concat(sorted(filtered()).map(function (x) {
-			return [x.r.rank, '"' + x.r.name.replace(/"/g, '""') + '"', x.v.implied, Math.round(x.v.launch), x.v.odds.toFixed(4), x.r.tvl, x.r.c7, x.r.age, x.p.verdict, x.p.deposit, x.p.net.toFixed(2), x.p.perHour.toFixed(2)];
+		var a = document.createElement('a'), l = [['rank', 'protocol', 'implied_usd', 'launch_usd', 'odds', 'tvl_usd', 'change_7d_pct', 'no_token_days', 'verdict', 'deposit_usd', 'net_usd', 'net_per_hour', 'median_protocol_usd', 'from_tvl_usd', 'from_7d_usd', 'from_no_token_age_usd', 'from_chains_category_usd']].concat(sorted(filtered()).map(function (x) {
+			var q = x.r.split;
+			return [x.r.rank, '"' + x.r.name.replace(/"/g, '""') + '"', x.v.implied, Math.round(x.v.launch), x.v.odds.toFixed(4), x.r.tvl, x.r.c7, x.r.age, x.p.verdict, x.p.deposit, x.p.net.toFixed(2), x.p.perHour.toFixed(2)].concat([q.median, q.tvl, q.c7, q.age, q.rest].map(Math.round));
 		}));
 		a.href = URL.createObjectURL(new Blob([l.map(function (r) { return r.join(','); }).join('\n')], { type: 'text/csv' })); a.download = 'dawnline-board.csv'; a.click();
 	}
@@ -265,6 +272,12 @@
 		return '<section class="panel"><h3>What moves the value, on a changed record</h3>' + mini(['If', 'Launch value', 'Odds', 'Implied', 'vs now'], whatIf.map(function (w) { var y = Dm.impliedValue(Object.assign({}, r, w[1]), M); return tr([w[0], money(y.launch), (y.odds * 100).toFixed(1) + '%', money(y.implied), 'x' + (y.implied / v.implied).toFixed(2)]); })) +
 			'<p class="note">Deposit: the smallest on the ladder that clears $25/h, else the largest if it nets anything, else the smallest. FARM clears $25/h, MARGINAL nets above zero, SKIP loses money.</p></section>';
 	}
+	function whereFrom(x) { // valueSplit() in the header: the median ranked protocol plus each input's Shapley share is the value
+		var r = x.r, s = r.split, part = function (label, y) { return '<span class="' + (y < 0 ? 'dn' : 'up') + '">' + label + ' <b>' + sm(y) + '</b></span>'; };
+		return '<section class="panel wf"><b>Where ' + money(x.v.implied) + ' comes from</b> <span class="fn">valueSplit()</span><span>median protocol <b>' + money(s.median) + '</b></span>' +
+			part('TVL ' + money(r.tvl), s.tvl) + part('7-day ' + (r.c7 === null ? 'n/a' : (r.c7 < 0 ? '' : '+') + r.c7.toFixed(1) + '%'), s.c7) + part(age(r.age) + ', no token', s.age) +
+			part(esc(r.category || 'no category') + ', ' + r.chains.length + ' chain' + (r.chains.length > 1 ? 's' : '') + (r.group === 'offlist' ? ', a parent' : ''), s.rest) + '<span>= <b>' + money(s.value) + '</b></span></section>';
+	}
 	function detail() {
 		var i = rows.findIndex(function (x) { return x.r.slug === st.slug; });
 		if (i < 0) return '<section class="panel">No protocol ' + esc(st.slug) + ' on the board.</section>';
@@ -273,7 +286,7 @@
 		return '<div class="bar"><button data-go="board">← Board, filters kept</button>' + nav(prev, '‹ #') + nav(next, '# ›') + '</div>' +
 			'<section class="panel head"><div class="rank">#' + r.rank + '<small>of ' + rows.length + '</small><em>refits ' + r.spread + '</em></div><div><h2>' + esc(r.name) + tag(r) + '</h2><span class="note">' + esc(r.category || 'no category') + ' · ' + r.chains.length + ' chain' + (r.chains.length > 1 ? 's: ' : ': ') + esc(r.chains.slice(0, 6).join(', ')) + '</span><div class="stats">' + [['TVL', money(r.tvl)], ['7-day change', chg(r.c7)], ['No token for', age(r.age)], ['Listed', r.listed || '-']].map(function (q) { return '<span><small>' + q[0] + '</small>' + q[1] + '</span>'; }).join('') + '</div></div>' +
 			'<div class="big"><span class="note">Implied value</span><b>' + money(v.implied) + '</b><span class="note">' + rangeBar(v) + 'P25-P75 ' + money(v.p25) + ' - ' + money(v.p75) + '<span class="wide"> · P10-P90 ' + money(v.p10) + ' - ' + money(v.p90) + '</span></span></div>' +
-			'<div class="big"><span class="note">Farm verdict</span>' + vd(p) + ' <b>' + money(p.perHour) + '/h</b><span class="note">net ' + money(p.net) + ' on ' + money(p.deposit) + ' over ' + p.hold + ' days</span></div></section>' +
+			'<div class="big"><span class="note">Farm verdict</span>' + vd(p) + ' <b>' + money(p.perHour) + '/h</b><span class="note">net ' + money(p.net) + ' on ' + money(p.deposit) + ' over ' + p.hold + ' days</span></div></section>' + whereFrom(x) +
 			'<div class="cols"><div>' + arithmetic(x) + oddsCurve(r) +
 			'<section class="panel"><h3>Where it sits: traded (teal), board (amber), this one (rose)</h3>' + scatter(520, 160, x) + '</section></div>' +
 			'<div><section class="panel plan"><h3>Farm plan: ' + p.kind.toLowerCase() + ' on ' + esc(p.chain) + ' <span class="fn">farmPlan()</span></h3>' + steps(p) + '</section>' + netTables(x) + whatIfs(x) + peers(r) + '</div></div>';

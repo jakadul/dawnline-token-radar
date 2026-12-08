@@ -75,6 +75,8 @@ input[type=range]{width:110px;accent-color:var(--amber);padding:0}
 .tot td,.open>td{background:var(--p2);font-weight:600}
 .open>td{font-weight:400;padding:4px 16px 12px}
 .head{display:flex;align-items:center;gap:18px}
+.wf{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;padding:9px 14px;font-size:13px}.wf>b{color:var(--ink)}
+.sp{display:block;font-size:11.5px;font-weight:600}.note.split{margin:0 0 6px;font-size:12px}
 .rank{font-size:34px;font-weight:700;color:var(--amber);text-align:center;line-height:1.1}.rank small{display:block;font-size:15px;color:var(--ink)}.big .note{font-size:13px}
 h2{margin:0;font-size:24px}
 .big{margin-left:auto;text-align:right}

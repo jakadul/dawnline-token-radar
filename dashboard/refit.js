@@ -149,6 +149,7 @@
 		var ranked = rows.filter(function (r) { return r.group === 'watch' || r.group === 'early' || r.group === 'offlist'; });
 		var M = { market7d: round(quantile(rows.filter(function (r) { return r.c7 !== null; }).map(function (r) { return r.c7; }), 0.5), 4),
 			medianYears: round(quantile(ranked.filter(function (r) { return r.age !== null; }).map(function (r) { return r.age / 365; }), 0.5), 4),
+			medianTvl: Math.round(quantile(ranked.map(function (r) { return r.tvl; }), 0.5)), // valueSplit()'s median protocol
 			horizonYears: 2, parentHaircut: 0.5 };
 		var V = fitValue(rows, M);
 		M.value = V.value;

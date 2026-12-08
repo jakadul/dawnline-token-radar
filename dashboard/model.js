@@ -72,6 +72,30 @@
 		};
 	}
 
+	// valueSplit(): where a row's implied value comes from. Against the median ranked protocol (its TVL, the
+	// market's week, the median years with no token, one chain, no category effect, no parent), each of four
+	// inputs takes its Shapley share: TVL, the 7-day change, years with no token, and the rest (chain count,
+	// category, a recorded parent). impliedValue() runs on all 16 mixes of the row's inputs and the median's,
+	// so the median protocol's value plus the four shares is the row's value to the dollar.
+	var SPLIT = ['tvl', 'c7', 'age', 'rest'], SHAPLEY = [1 / 4, 1 / 12, 1 / 12, 1 / 4]; // by how many other inputs are the row's own
+	function valueSplit(r, M) {
+		var f = [], out = {};
+		for (var m = 0; m < 16; m++) {
+			var x = Object.assign({}, r), y;
+			if (!(m & 1)) x.tvl = M.medianTvl;
+			if (!(m & 2)) x.c7 = null; // read as the market's week
+			if (!(m & 4)) x.age = null; // read as the median years with no token
+			if (!(m & 8)) { x.chains = []; x.category = 'median protocol'; x.group = 'early'; } // no fitted effect
+			y = impliedValue(x, M); f.push(y.launch * y.odds);
+		}
+		out.median = f[0]; out.value = f[15];
+		SPLIT.forEach(function (k, i) {
+			for (var s = 0, b = 1 << i, n = 0; n < 16; n++) if (!(n & b)) s += SHAPLEY[(n & 1) + (n >> 1 & 1) + (n >> 2 & 1) + (n >> 3 & 1)] * (f[n | b] - f[n]);
+			out[k] = s;
+		});
+		return out;
+	}
+
 	// The plan: the smallest deposit on the ladder that clears the hourly rate; else the cap if it nets
 	// anything; else the smallest, which loses least.
 	var LADDER = [1000, 2500, 5000, 10000, 25000, 50000, 100000];
@@ -177,7 +201,7 @@
 	}
 	function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
 
-	var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, farmPlan: farmPlan, planAt: planAt,
+	var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, valueSplit: valueSplit, farmPlan: farmPlan, planAt: planAt,
 		stepLine: stepLine, money: money, cheapestChain: cheapestChain, gasOf: gasOf, KIND_OF: KIND_OF, LADDER: LADDER };
 	if (typeof module === 'object' && module.exports) module.exports = api; else root.Dawn = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

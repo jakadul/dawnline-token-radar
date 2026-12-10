@@ -117,20 +117,20 @@
 		var share = Number(((deposit * hold) / (r.tvl * counted)).toPrecision(4));
 		var drop = cents(S.dropShare * v.implied * share);
 		var d = money(deposit), steps = [];
-		function add(when, text, cost, min) { steps.push({ when: when, text: text, cost: cents(cost), min: min }); }
-		add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15);
+		function add(when, text, cost, min, tx) { steps.push({ when: when, text: text, cost: cents(cost), min: min, tx: tx || 0 }); }
+		add('Day 0', 'Fund a fresh wallet on ' + chain + ' with ' + d + ' USDC and ' + money(gas * 6) + ' of gas, withdrawn from an exchange (' + chain + ' costs about ' + money(gas) + ' a transaction)', gas, 15, 1);
 		add('Day 0', 'Open ' + r.name + ' from defillama.com/protocol/' + r.slug + ', match the contract address against its docs, read what the strategy holds, and never sign an approval from a link sent in a DM', 0, 10);
 		add('Day 0', 'Read the ' + r.name + ' audits, withdrawal delay and what backs the position; stop here if there is no audit or exits can be paused', 0, 10);
 		if (kind.kyc) add('Day 0', 'Pass the ' + r.name + ' identity checks (1 to 3 days) with the wallet you will hold in', 0, kind.kyc);
-		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10);
-		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn);
-		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, ' + kind.weekly + ' from the same wallet so it shows steady use, check TVL against ' + money(r.tvl) + ' today and log your balance and any points ' + r.name + ' shows (' + money(gas) + ' a week)', gas * weeks, 6 * weeks);
+		add(kind.kyc ? 'Day 3' : 'Day 0', 'Test the exit: put $100 in and take it out again, which proves withdrawals work; a round trip costs about ' + money(gas * 2), gas * 2, 10, 2);
+		add(kind.kyc ? 'Day 3' : 'Day 0', fill(kind.enter, r.name, chain, d) + '.', gas * kind.txIn + deposit * kind.inBps / 1e4, 10 + 5 * kind.txIn, kind.txIn);
+		add('Weekly x' + weeks, 'Each week for ' + weeks + ' weeks, ' + kind.weekly + ' from the same wallet so it shows steady use, check TVL against ' + money(r.tvl) + ' today and log your balance and any points ' + r.name + ' shows (' + money(gas) + ' a week)', gas * weeks, 6 * weeks, weeks);
 		add('Any day', 'Leave early if TVL drops under ' + money(r.tvl * 0.7) + ' (30% below today), a risk limit is hit, or a token is on record: claim only from a link ' + r.name + ' publishes, never pay to claim', 0, 0);
-		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut);
-		add('Token day', 'If a token is announced: check eligibility on the ' + r.name + ' site, claim to this wallet in one transaction, then sell or hold by your plan that day', gas, 15);
+		add('Day ' + hold, kind.exit + ' and send the USDC back to the exchange. ' + hold + ' days is ' + Math.round(100 * hold / counted) + '% of the ' + counted + ' counted days', gas * kind.txOut + deposit * kind.outBps / 1e4, 10 + 5 * kind.txOut, kind.txOut);
+		add('Token day', 'If a token is announced: check eligibility on the ' + r.name + ' site, claim to this wallet in one transaction, then sell or hold by your plan that day', gas, 15, 1);
 		add('Each step', 'Log date, transaction hash, amount and dollar value in a sheet: a claim may ask the wallet to prove its history, and a drop is income in many places on the day it lands', 0, 10);
-		var bill = 0, min = 0;
-		for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; }
+		var bill = 0, min = 0, tx = 0;
+		for (var i = 0; i < steps.length; i++) { bill += steps[i].cost; min += steps[i].min; tx += steps[i].tx; }
 		bill = cents(bill);
 		// Capital charge: what the money would earn in T-bills, less what the position earns itself, plus
 		// the strategy's expected loss a year (contract, peg or first-loss risk); never below zero.
@@ -139,9 +139,27 @@
 		// Work is billed in tenths of an hour, so net / hours on screen gives the hourly figure exactly.
 		var net = cents(drop - bill - capital), hours = Math.max(1, Math.round(min / 6)) / 10, perHour = net / hours;
 		var verdict = perHour >= S.rate ? 'FARM' : net > 0 ? 'MARGINAL' : 'SKIP';
-		add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work (' + min + ' min, billed in tenths), against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% x ' + usd(v.implied) + ' implied x your ' + (share * 100).toPrecision(4) + '% of counted dollar-days). Net ' + money(net) + ' / ' + hours.toFixed(1) + ' h = ' + money(perHour) + ' an hour: ' + verdict + '. Breaks even at a ' + (100 * (bill + capital) / (v.implied * share)).toPrecision(2) + '% drop share', bill + capital, 0);
+		add('Budget', money(bill) + ' gas and fees + ' + money(capital) + ' capital charge (T-bill ' + (S.tbill * 100).toFixed(1) + '% - earns ' + kind.apr.toFixed(1) + '% + risk ' + kind.risk.toFixed(1) + '% = ' + rate.toFixed(1) + '% a year) on ' + d + ' for ' + hold + ' days and ' + hours.toFixed(1) + ' h of work (' + min + ' min, billed in tenths), against an expected drop of ' + money(drop) + ' (' + Math.round(S.dropShare * 100) + '% x ' + usd(v.implied) + ' implied x your ' + (share * 100).toPrecision(4) + '% of counted dollar-days). Net ' + money(net) + ' / ' + hours.toFixed(1) + ' h = ' + money(perHour) + ' an hour: ' + verdict + '. Breaks even at a ' + (100 * (bill + capital) / (v.implied * share)).toPrecision(2) + '% drop share', bill + capital, 0, tx);
 		return { kind: kind.label, chain: chain, deposit: deposit, hold: hold, counted: counted, share: share, drop: drop, bill: bill,
-			capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, steps: steps };
+			capital: capital, rate: rate, net: net, hours: hours, perHour: perHour, verdict: verdict, tx: tx, steps: steps };
+	}
+
+
+	// A route across farms: FARM plans best per hour first while the cash lasts, each started in the first
+	// week whose hours still fit its setup plus the weekly upkeep (6 min a farm) of those already running.
+	function farmRoute(list, cash, weekHours) {
+		var left = cash, load = [], picks = [], c = function (f) { return cents(picks.reduce(function (t, x) { return t + f(x.p); }, 0)); };
+		list.filter(function (x) { return x.p.verdict === 'FARM'; }).sort(function (a, b) { return b.p.perHour - a.p.perHour; }).forEach(function (x) {
+			if (x.p.deposit > left) return;
+			var setup = x.p.steps.reduce(function (t, s) { return t + (/^Day [03]$/.test(s.when) ? s.min : 0); }, 0) / 60, weeks = Math.round(x.p.hold / 7), w = 0;
+			while (w < 52 && (load[w] || 0) + setup > weekHours) w++;
+			load[w] = (load[w] || 0) + setup;
+			for (var k = w + 1; k <= w + weeks; k++) load[k] = (load[k] || 0) + 0.1;
+			left -= x.p.deposit; picks.push({ r: x.r, p: x.p, week: w + 1, setup: setup });
+		});
+		var drop = c(function (p) { return p.drop; }), cost = c(function (p) { return p.bill + p.capital; }), hours = c(function (p) { return p.hours; });
+		return { picks: picks, cash: cash, deployed: cash - left, drop: drop, cost: cost, net: cents(drop - cost), hours: hours, perHour: hours ? (drop - cost) / hours : 0,
+			weeks: picks.reduce(function (t, x) { return Math.max(t, x.week - 1 + Math.round(x.p.hold / 7)); }, 0), peak: Math.max.apply(null, load.concat(0)) };
 	}
 
 	function stepLine(s) {
@@ -201,7 +219,7 @@
 	}
 	function fill(t, n, c, d) { return t.replace(/\{n\}/g, n).replace('{c}', c).replace('{d}', d); }
 
-	var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, valueSplit: valueSplit, farmPlan: farmPlan, planAt: planAt,
+	var api = { features: features, impliedValue: impliedValue, launchOdds: launchOdds, valueSplit: valueSplit, farmPlan: farmPlan, planAt: planAt, farmRoute: farmRoute,
 		stepLine: stepLine, money: money, cheapestChain: cheapestChain, gasOf: gasOf, KIND_OF: KIND_OF, LADDER: LADDER };
 	if (typeof module === 'object' && module.exports) module.exports = api; else root.Dawn = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this);

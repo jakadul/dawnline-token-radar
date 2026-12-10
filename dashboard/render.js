@@ -171,10 +171,10 @@
 			'<span class="count">' + list.length + ' of ' + rows.length + ' rows · ' + money(sum(list, function (x) { return x.v.implied; })) + ' implied · sorted by ' + SORTN[st.sort] + (st.sort === 'name' ? (st.dir > 0 ? ', A to Z' : ', Z to A') : st.dir > 0 ? ', highest first' : ', lowest first') + '</span></div>';
 	}
 	function steps(p) {
-		return '<table class="steps"><tr><th class="l">When</th><th class="l">Step</th><th>Cost</th><th>Time</th></tr>' + p.steps.map(function (s, i) {
+		return '<table class="steps"><tr><th class="l">When</th><th class="l">Step</th><th>Cost</th><th>Time</th><th>Tx</th></tr>' + p.steps.map(function (s, i) {
 			var b = s.when === 'Budget', k = s.text.slice(24).search(/[,;:.] /), t = b ? 0 : k < 0 ? s.text.length : k + 24; // a narrow screen shows the step's head only
 			return '<tr' + (b ? ' class="tot"' : '') + '><td class="when">' + s.when + '</td><td>' + (b ? '' : '<b>' + (i + 1) + '</b>') + '<span class="sh">' + esc(s.text.slice(0, t)) + '</span><span class="sx">' + esc(s.text.slice(t)) + '</span>' +
-				(b ? '<span class="nar">Drop ' + m2(p.drop) + ' - cost ' + m2(p.bill + p.capital) + ' = net ' + m2(p.net) + ' over ' + p.hours.toFixed(1) + ' h: ' + m2(p.perHour) + ' an hour, ' + p.verdict + '</span>' : '') + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td></tr>';
+				(b ? '<span class="nar">Drop ' + m2(p.drop) + ' - cost ' + m2(p.bill + p.capital) + ' = net ' + m2(p.net) + ' over ' + p.hours.toFixed(1) + ' h: ' + m2(p.perHour) + ' an hour, ' + p.verdict + '</span>' : '') + '</td><td class="n">' + money(s.cost) + '</td><td class="n">' + (b ? p.hours.toFixed(1) + ' h' : s.min ? s.min + ' min' : '-') + '</td><td class="n">' + (s.tx || '-') + '</td></tr>';
 		}).join('') + '</table>';
 	}
 	function board() {
@@ -199,12 +199,12 @@
 		var s = rows[0].r.split;
 		return '<p class="note split wide"><span class="fn">valueSplit()</span> The signed figure under each row\'s category, TVL, 7d and no-token age is what that input adds to its implied value against the median ranked protocol (' + money(s.median) + ': ' + money(M.medianTvl) + ' TVL, the market\'s week, ' + M.medianYears.toFixed(1) + ' yr with no token, one chain, no category effect), a Shapley split: they sum to the value.</p>';
 	}
-	// Best plans: the five FARM rows that pay most per hour, and why the value leaders mostly do not.
+	// The route: farmRoute() over every row's plan, $100K and 3 h a week, and why the value leaders mostly do not farm.
 	function best(top) {
-		var f = rows.filter(function (x) { return x.p.verdict === 'FARM'; }).sort(function (a, b) { return b.p.perHour - a.p.perHour; }).slice(0, 5);
-		return '<div class="best"><span class="lead">Best plans now<small>net per hour, FARM</small></span>' + f.map(function (x) {
-			return '<button data-p="' + esc(x.r.slug) + '"><b>' + esc(x.r.name) + '<em>rank ' + x.r.rank + '</em></b><i>' + money(x.p.perHour) + '/h</i><small>' + money(x.p.deposit) + ' · ' + x.p.kind.toLowerCase() + ' on ' + esc(x.p.chain) + '</small></button>';
-		}).join('') + '<p class="note">Value ranks the launch, net per hour ranks the farm: ' + top + ' of the 10 most valuable lose money at every deposit to $100K, as a $100K share of their drop is worth less than the capital charge and fees.</p></div>';
+		var R = Dm.farmRoute(rows, 100000, 3);
+		return '<div class="best"><span class="lead">Route, $100K<small>3 h a week · farmRoute()</small></span>' + R.picks.slice(0, 5).map(function (x) {
+			return '<button data-p="' + esc(x.r.slug) + '"><b>Wk ' + x.week + ' ' + esc(x.r.name) + '</b><i>' + money(x.p.perHour) + '/h</i><small>' + money(x.p.deposit) + ' · ' + x.p.tx + ' tx · net ' + money(x.p.net) + '</small></button>';
+		}).join('') + '<p class="note"><b>' + R.picks.length + ' farms, ' + money(R.deployed) + ' in, over ' + R.weeks + ' weeks: drops ' + m2(R.drop) + ' - cost ' + m2(R.cost) + ' = net ' + m2(R.net) + ' for ' + R.hours.toFixed(1) + ' h of work, ' + m2(R.perHour) + ' an hour; the busiest week takes ' + R.peak.toFixed(1) + ' h.</b> Value ranks the launch, net per hour ranks the farm: ' + top + ' of the 10 most valuable lose money at every deposit to $100K.</p></div>';
 	}
 	// csv(): the rows on screen, filtered and sorted, as a file.
 	function csv() {
@@ -218,11 +218,10 @@
 	function m2(x) { return '$' + x.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 	function portfolio(list) {
 		if (st.verdict !== 'FARM') return '';
-		var left = st.budget, pick = [], c2 = function (f) { return Math.round(sum(pick, f) * 100) / 100; };
-		list.slice().sort(function (a, b) { return b.p.perHour - a.p.perHour; }).forEach(function (x) { if (x.p.deposit <= left) { pick.push(x); left -= x.p.deposit; } });
-		return '<div class="panel port"><div><h3>Farm portfolio · budget ' + select('budget', 'budget', [10000, 25000, 50000, 100000, 250000]) + '</h3><div class="pst">' + [['Net, ' + st.hold + ' days', m2(c2(function (x) { return x.p.drop; }) - c2(function (x) { return x.p.bill + x.p.capital; }))], ['Deployed', money(st.budget - left) + ' of ' + money(st.budget)], ['Farms', pick.length], ['Work', sum(pick, function (x) { return x.p.hours; }).toFixed(1) + ' h'],
-			['Drops', m2(c2(function (x) { return x.p.drop; }))], ['Cost', m2(c2(function (x) { return x.p.bill + x.p.capital; }))]].map(function (q) { return '<span><small>' + q[0] + '</small>' + q[1] + '</span>'; }).join('') + '</div><span class="note">Net = drops - cost; best net per hour first while the budget lasts.</span></div>' +
-			mini(['Farm, best net per hour first', 'Deposit', 'Chain', 'Drop', 'Cost', 'Net', 'Per hour'], pick.slice(0, 8).map(function (x) { var p = x.p; return tr([esc(x.r.name) + ' · ' + p.kind, money(p.deposit), esc(p.chain), money(p.drop), money(p.bill + p.capital), '<span class="kept">' + money(p.net) + '</span>', money(p.perHour)]); })) + '</div>';
+		var R = Dm.farmRoute(list, st.budget, 3);
+		return '<div class="panel port"><div><h3>Farm route <span class="fn">farmRoute()</span> · budget ' + select('budget', 'budget', [10000, 25000, 50000, 100000, 250000]) + '</h3><div class="pst">' + [['Net, ' + R.weeks + ' weeks', m2(R.net)], ['Deployed', money(R.deployed) + ' of ' + money(R.cash)], ['Farms', R.picks.length], ['Work', R.hours.toFixed(1) + ' h'],
+			['Drops', m2(R.drop)], ['Cost', m2(R.cost)]].map(function (q) { return '<span><small>' + q[0] + '</small>' + q[1] + '</span>'; }).join('') + '</div><span class="note">Net = drops - cost; best net per hour first while the budget lasts, each farm started in the first week its setup fits 3 h.</span></div>' +
+			mini(['Week', 'Farm, best net per hour first', 'Deposit', 'Tx', 'Drop', 'Cost', 'Net', 'Per hour'], R.picks.slice(0, 8).map(function (x) { var p = x.p; return tr([x.week, esc(x.r.name) + ' · ' + p.kind, money(p.deposit), p.tx, money(p.drop), money(p.bill + p.capital), '<span class="kept">' + money(p.net) + '</span>', money(p.perHour)]); })) + '</div>';
 	}
 
 	// Detail: the value term by term, the odds, the peers, the plan and what moves it.
